@@ -514,6 +514,22 @@ def create_customer_router():
         login_key = _login_key(customer["email"])
         with _db() as db:
             # Remove dependent authentication records before deleting the account.
+            billing_tables = {
+                row["name"] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            if "billing_orders" in billing_tables:
+                # Preserve transaction records for accounting while detaching PII.
+                db.execute(
+                    "UPDATE billing_orders SET customer_id = NULL WHERE customer_id = ?",
+                    (customer_id,)
+                )
+            if "customer_entitlements" in billing_tables:
+                db.execute(
+                    "UPDATE customer_entitlements SET status = 'revoked' WHERE customer_id = ?",
+                    (customer_id,)
+                )
             db.execute("DELETE FROM customer_email_challenges WHERE customer_id = ?", (customer_id,))
             db.execute("DELETE FROM customer_sessions WHERE customer_id = ?", (customer_id,))
             # Retain audit history without retaining a direct customer foreign key.
