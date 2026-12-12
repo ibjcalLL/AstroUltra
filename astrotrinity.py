@@ -1070,6 +1070,8 @@ def run_android():
         def _folk_explorer_page(self):
             self.folk_selected_genre = getattr(self, "folk_selected_genre", None)
             self.folk_page_number = getattr(self, "folk_page_number", 1)
+            self.folk_search_text = getattr(self, "folk_search_text", "")
+            self.folk_region_text = getattr(self, "folk_region_text", "")
             self._folk_explorer_render()
 
         def _folk_select_genre(self, genre):
@@ -1077,10 +1079,18 @@ def run_android():
             self.folk_page_number = 1
             self._folk_explorer_render()
 
+        def _folk_apply_search(self, *_):
+            self.folk_search_text = self.folk_search_field.text.strip()
+            self.folk_region_text = self.folk_region_field.text.strip()
+            self.folk_page_number = 1
+            self._folk_explorer_render()
+
         def _folk_change_page(self, delta):
-            from folk_myths import list_stories
-            result = list_stories(
-                self.folk_selected_genre, self.folk_page_number, page_size=5
+            from folk_myths import search_stories
+            result = search_stories(
+                query=self.folk_search_text, region=self.folk_region_text,
+                genre=self.folk_selected_genre, page=self.folk_page_number,
+                page_size=5
             )
             self.folk_page_number = max(1, min(
                 result["pages"], self.folk_page_number + delta
@@ -1089,7 +1099,7 @@ def run_android():
 
         def _folk_explorer_render(self):
             from kivy.uix.boxlayout import BoxLayout
-            from folk_myths import genres, list_stories
+            from folk_myths import genres, search_stories
 
             self.page.clear_widgets()
             self._add_title(
@@ -1101,6 +1111,13 @@ def run_android():
                 "Every entry has a brief introduction; traditions may differ between communities.",
                 dp(76), "13sp"
             ))
+            self.folk_search_field = self._input("Search stories, legends or traditions")
+            self.folk_search_field.text = self.folk_search_text
+            self.folk_region_field = self._input("Filter by region or state")
+            self.folk_region_field.text = self.folk_region_text
+            self.page.add_widget(self.folk_search_field)
+            self.page.add_widget(self.folk_region_field)
+            self.page.add_widget(self._button("Search folklore", self._folk_apply_search, False))
 
             self.page.add_widget(self._label("Browse by genre", dp(32), "16sp", self.PURPLE))
             choices = [("All genres", None)] + [(name, name) for name in genres()]
@@ -1119,13 +1136,16 @@ def run_android():
                     category_row.add_widget(button)
                 self.page.add_widget(category_row)
 
-            result = list_stories(
-                self.folk_selected_genre, self.folk_page_number, page_size=5
+            result = search_stories(
+                query=self.folk_search_text, region=self.folk_region_text,
+                genre=self.folk_selected_genre, page=self.folk_page_number,
+                page_size=5
             )
             self.folk_page_number = result["page"]
             self.page.add_widget(self._label(
                 "{} · {} stories · Page {} of {}".format(
-                    result["genre"], result["total"], result["page"], result["pages"]
+                    self.folk_selected_genre or "All genres",
+                    result["total"], result["page"], result["pages"]
                 ),
                 dp(34), "13sp", self.PURPLE
             ))
@@ -1140,9 +1160,7 @@ def run_android():
                     "{} · {}".format(story["region"], story["genre"]),
                     dp(28), "11sp", self.PURPLE
                 ))
-                self.page.add_widget(self._label(
-                    story["description"], dp(68), "13sp"
-                ))
+                self.page.add_widget(self._label(story["description"], dp(68), "13sp"))
 
             pager = BoxLayout(
                 orientation="horizontal", size_hint_y=None,
@@ -1157,9 +1175,7 @@ def run_android():
                 "{}/{}".format(result["page"], result["pages"]),
                 dp(42), "14sp", self.NAVY
             ))
-            following = self._button(
-                "Next", lambda *_: self._folk_change_page(1)
-            )
+            following = self._button("Next", lambda *_: self._folk_change_page(1))
             following.disabled = result["page"] >= result["pages"]
             pager.add_widget(following)
             self.page.add_widget(pager)
@@ -1172,8 +1188,7 @@ def run_android():
                 "Back to account dashboard" if self.api and self.api.token else "Back to Home",
                 lambda *_: self.show_page(
                     "dashboard" if self.api and self.api.token else "home"
-                ),
-                False
+                ), False
             ))
 
         def _dashboard_page(self):
