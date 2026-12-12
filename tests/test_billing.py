@@ -139,6 +139,19 @@ class BillingTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 0)
 
+    def test_entitlement_helper_checks_active_time_window(self):
+        self._insert_order()
+        self.assertFalse(billing.customer_has_entitlement(self.customer_id, now=100000))
+        billing._activate_paid_order("order_test_123", "pay_test_456", 19900, "INR")
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
+        self.assertFalse(billing.customer_has_entitlement(self.customer_id, "admin"))
+
+    def test_entitlement_guard_rejects_free_customer(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as raised:
+            billing.require_customer_entitlement(self.customer_id)
+        self.assertEqual(raised.exception.status_code, 403)
+
     def test_refund_entitlement_revocation_is_supported(self):
         self._insert_order()
         billing._activate_paid_order("order_test_123", "pay_test_456", 19900, "INR")
