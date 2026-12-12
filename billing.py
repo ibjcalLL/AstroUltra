@@ -18,6 +18,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 PROVIDER_API = "https://api.razorpay.com/v1"
@@ -91,6 +92,15 @@ def init_billing_db():
         );
         CREATE INDEX IF NOT EXISTS idx_customer_entitlements_active
         ON customer_entitlements(customer_id, feature, status, expires);
+
+        CREATE TABLE IF NOT EXISTS billing_checkout_sessions (
+            token_hash TEXT PRIMARY KEY,
+            order_id TEXT NOT NULL,
+            expires INTEGER NOT NULL,
+            consumed INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_billing_checkout_order
+        ON billing_checkout_sessions(order_id, expires);
 
         CREATE TABLE IF NOT EXISTS billing_webhook_events (
             event_id TEXT PRIMARY KEY,
@@ -272,6 +282,14 @@ def _create_checkout_order(customer_id, plan_id, client_request_id):
 def _checkout_response(row):
     key_id, _ = _provider_credentials()
     plan = PLAN_DEFINITIONS[row["plan_id"]]
+    launch_token = secrets.token_urlsafe(32)
+    expires = int(time.time()) + 900
+    token_hash = hashlib.sha256(launch_token.encode("utf-8")).hexdigest()
+    with _db() as db:
+        db.execute(
+            "INSERT INTO billing_checkout_sessions(token_hash, order_id, expires, consumed) VALUES (?, ?, ?, 0)",
+            (token_hash, row["id"], expires)
+        )
     return {
         "order_reference": row["id"],
         "provider_order_id": row["provider_order_id"],
@@ -280,7 +298,99 @@ def _checkout_response(row):
         "currency": row["currency"],
         "plan_name": plan["name"],
         "description": plan["description"],
+        "checkout_token": launch_token,
+        "checkout_expires_at": expires,
     }
+
+
+class CheckoutSessionVerifyRequest(BaseModel):
+    razorpay_payment_id: str = Field(min_length=10, max_length=100)
+    razorpay_signature: str = Field(min_length=32, max_length=128)
+
+
+def _checkout_session(token):
+    if not isinstance(token, str) or len(token) < 32 or len(token) > 100:
+        raise HTTPException(status_code=404, detail="Checkout session not found.")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with _db() as db:
+        row = db.execute(
+            """SELECT s.expires, s.consumed, o.*
+               FROM billing_checkout_sessions s
+               JOIN billing_orders o ON o.id = s.order_id
+               WHERE s.token_hash = ?""",
+            (token_hash,)
+        ).fetchone()
+    if not row or int(row["expires"]) < int(time.time()):
+        raise HTTPException(status_code=410, detail="Checkout session expired. Create a new order.")
+    return row, token_hash
+
+
+def _checkout_page_html(row, token):
+    key_id, _ = _provider_credentials()
+    plan = PLAN_DEFINITIONS[row["plan_id"]]
+    # All dynamic values are JSON encoded; no customer-provided HTML is interpolated.
+    key_json = json.dumps(key_id)
+    order_json = json.dumps(row["provider_order_id"])
+    amount_json = json.dumps(int(row["amount_paise"]))
+    currency_json = json.dumps(row["currency"])
+    name_json = json.dumps("AstroUltra")
+    description_json = json.dumps(plan["description"])
+    callback_path = "/billing/checkout-session/" + token + "/verify"
+    callback_json = json.dumps(callback_path)
+    return """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>AstroUltra secure checkout</title>
+<style>body{font:16px system-ui,sans-serif;background:#10142d;color:#fff;margin:0;padding:24px}
+main{max-width:520px;margin:8vh auto;background:#20264b;border-radius:18px;padding:28px}
+h1{color:#f5d77b}button{background:#f5d77b;color:#171b38;border:0;border-radius:12px;padding:14px 20px;font-weight:700;font-size:16px}
+#status{line-height:1.5;color:#d8defb}</style></head><body><main>
+<h1>AstroUltra Premium</h1><p>""" + html.escape(plan["name"]) + """</p>
+<p>Amount: ₹""" + format(int(row["amount_paise"]) / 100, ",.2f") + """ """ + html.escape(row["currency"]) + """</p>
+<p id="status">Your payment is processed by Razorpay. AstroUltra never receives or stores your card or UPI PIN.</p>
+<button id="pay">Continue to secure payment</button>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const options={key:""" + key_json + """,order_id:""" + order_json + """,amount:""" + amount_json + """,currency:""" + currency_json + """,name:""" + name_json + """,description:""" + description_json + """,
+handler:async function(response){
+ document.getElementById("status").textContent="Verifying payment securely…";
+ document.getElementById("pay").disabled=true;
+ try{
+  const result=await fetch(""" + callback_json + """,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature})});
+  const data=await result.json();
+  if(!result.ok) throw new Error(data.detail||"Payment verification failed.");
+  document.getElementById("status").textContent="Payment verified. Premium access is active. Return to AstroUltra and refresh your access.";
+  document.getElementById("pay").textContent="Payment verified";
+ }catch(error){document.getElementById("status").textContent=error.message+" If money was deducted, contact support with your order reference.";document.getElementById("pay").disabled=false;}
+},
+modal:{ondismiss:function(){document.getElementById("status").textContent="Checkout closed. No premium access is granted until payment is verified.";}}};
+document.getElementById("pay").addEventListener("click",function(){const checkout=new Razorpay(options);checkout.open();});
+</script></main></body></html>"""
+
+
+def _verify_checkout_session(token, data):
+    row, token_hash = _checkout_session(token)
+    if row["status"] == "paid":
+        return {"status": "paid", "message": "Premium access is already active."}
+    if row["status"] != "pending":
+        raise HTTPException(status_code=409, detail="This checkout order is no longer payable.")
+    if not _payment_signature_valid(
+        row["provider_order_id"], data.razorpay_payment_id, data.razorpay_signature
+    ):
+        raise HTTPException(status_code=400, detail="Payment signature verification failed.")
+    payment = _verify_provider_payment({"id": data.razorpay_payment_id})
+    if (payment.get("order_id") != row["provider_order_id"]
+            or payment.get("status") != "captured"
+            or int(payment.get("amount", -1)) != row["amount_paise"]
+            or str(payment.get("currency", "")).upper() != row["currency"]):
+        raise HTTPException(status_code=409, detail="Payment is not confirmed as captured.")
+    if not _activate_paid_order(
+        row["provider_order_id"], data.razorpay_payment_id,
+        payment["amount"], payment["currency"]
+    ):
+        raise HTTPException(status_code=409, detail="Payment could not be applied to this order.")
+    with _db() as db:
+        db.execute("UPDATE billing_checkout_sessions SET consumed = 1 WHERE token_hash = ?", (token_hash,))
+    return {"status": "paid", "message": "Payment verified. Premium access is now active."}
 
 
 def _payment_signature_valid(provider_order_id, payment_id, signature):
@@ -371,6 +481,27 @@ def create_billing_router(validate_customer_session):
         if data.plan_id not in PLAN_DEFINITIONS:
             raise HTTPException(status_code=404, detail="Unknown plan.")
         return _create_checkout_order(customer_id, data.plan_id, data.request_id)
+
+    @router.get("/checkout-session/{token}", response_class=HTMLResponse)
+    def checkout_session_page(token: str):
+        row, _ = _checkout_session(token)
+        if row["status"] == "paid":
+            return HTMLResponse("<h2>Payment already confirmed</h2><p>Return to AstroUltra and refresh premium access.</p>")
+        if row["status"] != "pending":
+            raise HTTPException(status_code=409, detail="This checkout order is no longer payable.")
+        return HTMLResponse(
+            _checkout_page_html(row, token),
+            headers={
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; script-src 'self' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+            },
+        )
+
+    @router.post("/checkout-session/{token}/verify")
+    def verify_checkout_session(token: str, data: CheckoutSessionVerifyRequest):
+        return _verify_checkout_session(token, data)
 
     @router.post("/verify")
     def verify_payment(data: VerifyPaymentRequest, authorization: str = Header(default="")):
