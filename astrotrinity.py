@@ -1337,20 +1337,20 @@ def run_android():
                 ("PALMISTRY — FIVE METHODS", result.get("palmistry_methods", [])),
             ]
             output = [
-                "BIRTH DATA\\n" + json.dumps(result.get("birth_data", {}), indent=2, ensure_ascii=False),
-                "\\nONE-SECOND TIME SENSITIVITY\\n" + json.dumps(result.get("time_sensitivity", {}), indent=2, ensure_ascii=False),
+                "BIRTH DATA\n" + json.dumps(result.get("birth_data", {}), indent=2, ensure_ascii=False),
+                "\nONE-SECOND TIME SENSITIVITY\n" + json.dumps(result.get("time_sensitivity", {}), indent=2, ensure_ascii=False),
             ]
             for heading, items in sections:
-                output.append("\\n" + heading)
+                output.append("\n" + heading)
                 for item in items:
                     output.append(json.dumps(item, indent=2, ensure_ascii=False))
-            output.append("\\nCROSS-SYSTEM THEMES\\n" + json.dumps(
+            output.append("\nCROSS-SYSTEM THEMES\n" + json.dumps(
                 result.get("comparative_themes", []), indent=2, ensure_ascii=False
             ))
-            output.append("\\nCALCULATION NOTES\\n" + "\\n".join(
+            output.append("\nCALCULATION NOTES\n" + "\n".join(
                 "• " + str(note) for note in result.get("calculation_notes", [])
             ))
-            self.comparative_output.text = "\\n\\n".join(output)
+            self.comparative_output.text = "\n\n".join(output)
             self._set_status("Comparative report calculated. One-second sensitivity is measured, not predictive certainty.")
 
         def _admin_wellness_page(self):
