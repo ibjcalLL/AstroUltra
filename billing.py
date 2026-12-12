@@ -5,9 +5,11 @@ credentials; this API creates orders and verifies captured payments server-side.
 Recurring auto-renewal, refund initiation and tax invoicing are deliberately not included.
 """
 import hashlib
+import html
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -309,7 +311,7 @@ class CheckoutSessionVerifyRequest(BaseModel):
 
 
 def _checkout_session(token):
-    if not isinstance(token, str) or len(token) < 32 or len(token) > 100:
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", token):
         raise HTTPException(status_code=404, detail="Checkout session not found.")
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     with _db() as db:
@@ -495,7 +497,7 @@ def create_billing_router(validate_customer_session):
                 "Cache-Control": "no-store",
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; script-src 'self' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
             },
         )
 
