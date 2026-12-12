@@ -939,6 +939,8 @@ def run_android():
                 self._profile_page()
             elif name == "folk_explorer":
                 self._folk_explorer_page()
+            elif name == "folk_story":
+                self._folk_story_page()
             elif name == "wellness_dashboard":
                 self._wellness_dashboard_page()
             elif name == "wellness_reminder":
@@ -1067,37 +1069,87 @@ def run_android():
                 self.show_page("login")
             self._run_async(lambda: api.verify_email(self.challenge_id, code), complete)
 
+        def _folk_cloud_api(self):
+            if self.api is not None:
+                return self.api
+            from os import getenv
+            base = getenv("ASTRO_API_BASE_URL", "").strip()
+            if not base:
+                return None
+            try:
+                from customer_api import CustomerAPI
+                return CustomerAPI(base)
+            except Exception:
+                return None
+
         def _folk_explorer_page(self):
             self.folk_selected_genre = getattr(self, "folk_selected_genre", None)
             self.folk_page_number = getattr(self, "folk_page_number", 1)
             self.folk_search_text = getattr(self, "folk_search_text", "")
             self.folk_region_text = getattr(self, "folk_region_text", "")
+            self.folk_language = getattr(self, "folk_language", "en")
+            self.folk_cloud_result = None
+            self.folk_cloud_signature = None
+            self.folk_cloud_loading = False
             self._folk_explorer_render()
 
         def _folk_select_genre(self, genre):
             self.folk_selected_genre = genre
             self.folk_page_number = 1
+            self.folk_explorer_render_from_filters()
+
+        def folk_explorer_render_from_filters(self):
+            self.folk_cloud_result = None
+            self.folk_cloud_signature = None
             self._folk_explorer_render()
 
         def _folk_apply_search(self, *_):
             self.folk_search_text = self.folk_search_field.text.strip()
             self.folk_region_text = self.folk_region_field.text.strip()
             self.folk_page_number = 1
+            self.folk_explorer_render_from_filters()
+
+        def _folk_set_language(self, language, *_):
+            if language not in ("en", "bn", "hi"):
+                return
+            self.folk_language = language
+            self.folk_cloud_result = None
+            self.folk_cloud_signature = None
             self._folk_explorer_render()
 
         def _folk_change_page(self, delta):
             from folk_myths import search_stories
-            result = search_stories(
-                query=self.folk_search_text, region=self.folk_region_text,
-                genre=self.folk_selected_genre, page=self.folk_page_number,
-                page_size=5
-            )
+            result = self.folk_cloud_result
+            if not result:
+                result = search_stories(
+                    query=self.folk_search_text, region=self.folk_region_text,
+                    genre=self.folk_selected_genre, page=self.folk_page_number,
+                    page_size=5
+                )
             self.folk_page_number = max(1, min(
                 result["pages"], self.folk_page_number + delta
             ))
+            self.folk_cloud_result = None
+            self.folk_cloud_signature = None
             self._folk_explorer_render()
 
-        def _folk_explorer_render(self):
+        def _folk_cloud_signature_for_view(self):
+            return (
+                self.folk_search_text, self.folk_region_text,
+                self.folk_selected_genre or "", self.folk_language,
+                self.folk_page_number
+            )
+
+        def _folk_cloud_loaded(self, result, error, signature):
+            self.folk_cloud_loading = False
+            if error:
+                self._set_status("Cloud catalogue unavailable. Showing the offline starter stories.")
+                return
+            self.folk_cloud_result = result
+            self.folk_cloud_signature = signature
+            self._folk_explorer_render(load_cloud=False)
+
+        def _folk_explorer_render(self, load_cloud=True):
             from kivy.uix.boxlayout import BoxLayout
             from folk_myths import genres, search_stories
 
@@ -1111,6 +1163,16 @@ def run_android():
                 "Every entry has a brief introduction; traditions may differ between communities.",
                 dp(76), "13sp"
             ))
+            language_row = BoxLayout(
+                orientation="horizontal", size_hint_y=None,
+                height=dp(42), spacing=dp(6)
+            )
+            for code, label in (("en","English"),("bn","বাংলা"),("hi","हिन्दी")):
+                language_row.add_widget(self._button(
+                    label, lambda *_args, lang=code: self._folk_set_language(lang),
+                    primary=(self.folk_language == code)
+                ))
+            self.page.add_widget(language_row)
             self.folk_search_field = self._input("Search stories, legends or traditions")
             self.folk_search_field.text = self.folk_search_text
             self.folk_region_field = self._input("Filter by region or state")
@@ -1136,11 +1198,29 @@ def run_android():
                     category_row.add_widget(button)
                 self.page.add_widget(category_row)
 
-            result = search_stories(
-                query=self.folk_search_text, region=self.folk_region_text,
-                genre=self.folk_selected_genre, page=self.folk_page_number,
-                page_size=5
+            signature = self._folk_cloud_signature_for_view()
+            cloud_current = (
+                self.folk_cloud_result is not None
+                and self.folk_cloud_signature == signature
             )
+            if cloud_current:
+                result = self.folk_cloud_result
+                stories = result.get("stories", [])
+                self.page.add_widget(self._label(
+                    "Cloud library · " + str(result.get("total", 0)) + " published stories",
+                    dp(30), "12sp", self.PURPLE
+                ))
+            else:
+                result = search_stories(
+                    query=self.folk_search_text, region=self.folk_region_text,
+                    genre=self.folk_selected_genre, page=self.folk_page_number,
+                    page_size=5
+                )
+                stories = result["stories"]
+                self.page.add_widget(self._label(
+                    "Offline starter collection · connect to sync published stories",
+                    dp(36), "11sp", self.PURPLE
+                ))
             self.folk_page_number = result["page"]
             self.page.add_widget(self._label(
                 "{} · {} stories · Page {} of {}".format(
@@ -1149,18 +1229,19 @@ def run_android():
                 ),
                 dp(34), "13sp", self.PURPLE
             ))
-            for index, story in enumerate(result["stories"], start=1):
-                self.page.add_widget(self._label(
-                    "[b]{}. {}[/b]".format(
-                        (result["page"] - 1) * 5 + index, story["title"]
-                    ),
-                    dp(38), "15sp", self.NAVY, True
+            for index, story in enumerate(stories, start=1):
+                title = story.get("display_title") or story["title"]
+                description = story.get("display_description") or story["description"]
+                self.page.add_widget(self._button(
+                    "{}. {}".format((result["page"] - 1) * 5 + index, title),
+                    lambda *_args, item=dict(story): self._folk_open_story(item),
+                    False
                 ))
                 self.page.add_widget(self._label(
                     "{} · {}".format(story["region"], story["genre"]),
                     dp(28), "11sp", self.PURPLE
                 ))
-                self.page.add_widget(self._label(story["description"], dp(68), "13sp"))
+                self.page.add_widget(self._label(description, dp(68), "13sp"))
 
             pager = BoxLayout(
                 orientation="horizontal", size_hint_y=None,
@@ -1190,6 +1271,90 @@ def run_android():
                     "dashboard" if self.api and self.api.token else "home"
                 ), False
             ))
+
+            if load_cloud and not cloud_current and not self.folk_cloud_loading:
+                api = self._folk_cloud_api()
+                if api:
+                    self.folk_cloud_loading = True
+                    self._run_async(
+                        lambda: api.folk_stories(
+                            search=self.folk_search_text, region=self.folk_region_text,
+                            genre=self.folk_selected_genre, language=self.folk_language,
+                            page=self.folk_page_number, page_size=5
+                        ),
+                        lambda data, error: self._folk_cloud_loaded(data, error, signature)
+                    )
+                else:
+                    self._set_status(
+                        "Set ASTRO_API_BASE_URL to enable the cloud folklore library; offline stories remain available."
+                    )
+
+        def _folk_open_story(self, story):
+            self.folk_selected_story = dict(story)
+            self.folk_detail_loaded = None
+            self.show_page("folk_story")
+
+        def _folk_detail_loaded(self, result, error, story_id, language):
+            if error:
+                self._set_status("Showing the offline story summary; cloud detail is unavailable.")
+                return
+            self.folk_selected_story = result
+            self.folk_detail_loaded = (story_id, language)
+            self._folk_story_render(load_cloud=False)
+
+        def _folk_story_page(self):
+            self.folk_language = getattr(self, "folk_language", "en")
+            self.folk_detail_loaded = None
+            self._folk_story_render()
+
+        def _folk_story_render(self, load_cloud=True):
+            story = getattr(self, "folk_selected_story", {}) or {}
+            story_id = story.get("id", "")
+            language = self.folk_language
+            title = story.get("display_title") or story.get("title", "Folklore story")
+            description = story.get("display_description") or story.get("description", "")
+            self.page.clear_widgets()
+            self._add_title("Story detail", "A regional story from Indian folklore")
+            language_row = BoxLayout(
+                orientation="horizontal", size_hint_y=None,
+                height=dp(42), spacing=dp(6)
+            )
+            for code, label in (("en","English"),("bn","বাংলা"),("hi","हिन्दी")):
+                language_row.add_widget(self._button(
+                    label, lambda *_args, lang=code: self._folk_set_detail_language(lang),
+                    primary=(language == code)
+                ))
+            self.page.add_widget(language_row)
+            self.page.add_widget(self._label("[b]" + title + "[/b]", dp(58), "20sp", self.NAVY, True))
+            self.page.add_widget(self._label(
+                "{} · {} · {}".format(
+                    story.get("region",""), story.get("state",""),
+                    story.get("genre","")
+                ), dp(44), "12sp", self.PURPLE
+            ))
+            self.page.add_widget(self._label(description, dp(180), "15sp"))
+            self.page.add_widget(self._label(
+                "Cultural note: stories and beliefs can differ across communities and oral traditions. "
+                "This summary is not a claim that supernatural events are verified facts.",
+                dp(90), "12sp"
+            ))
+            self.page.add_widget(self._button(
+                "Back to folklore library", lambda *_: self.show_page("folk_explorer"), False
+            ))
+            signature = (story_id, language)
+            if load_cloud and story_id and self._folk_cloud_api() and self.folk_detail_loaded != signature:
+                api = self._folk_cloud_api()
+                self._run_async(
+                    lambda: api.folk_story(story_id, language),
+                    lambda data, error: self._folk_detail_loaded(data, error, story_id, language)
+                )
+
+        def _folk_set_detail_language(self, language):
+            if language not in ("en","bn","hi"):
+                return
+            self.folk_language = language
+            self.folk_detail_loaded = None
+            self._folk_story_render()
 
         def _dashboard_page(self):
             self._add_title("Your dashboard", "A calm space for your personal journey.")
