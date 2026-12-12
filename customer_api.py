@@ -2,7 +2,7 @@
 import json
 import os
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -183,6 +183,24 @@ class CustomerAPI:
             "/destini/conversations/" + quote(str(conversation_id), safe=""),
             authenticated=True,
             method="DELETE"
+        )
+
+    def folk_stories(self, search="", region="", state="", genre="",
+                     language="en", page=1, page_size=5):
+        query = urlencode({
+            "search": search, "region": region, "state": state,
+            "genre": genre or "", "language": language,
+            "page": max(1, int(page)), "page_size": max(1, min(50, int(page_size)))
+        })
+        return self.request("/folk/stories?" + query)
+
+    def folk_story(self, story_id, language="en"):
+        # Language is validated locally and also selected from the detail response.
+        if language not in ("en", "bn", "hi"):
+            raise CustomerAPIError("Choose English, Bengali or Hindi.")
+        return self.request(
+            "/folk/stories/" + quote(str(story_id), safe="") +
+            "?" + urlencode({"language": language})
         )
 
     def wellness_dashboard(self):
