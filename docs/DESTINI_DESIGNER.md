@@ -1,27 +1,53 @@
 # Destini Designer
 
-## Product behavior
+## Experience
 
-Destini Designer is AstroUltra's astrology FAQ assistant. The initial library has **200 curated FAQ intents** across 20 popular topics, with English, Bengali and Hindi question phrasings and answers. It includes zodiac signs, daily horoscope, birth charts, Ascendant/Lagna, Moon and Sun signs, houses, planets, Mercury retrograde, relationship compatibility, marriage, career, money, health, education, gemstones, numerology, dosha/Manglik, Kundli matching and traditional remedies.
+Destini Designer is AstroUltra's multilingual astrology assistant. It supports English, Bengali and Hindi. The original 200 curated FAQ entries remain available for guest mode and seed the shared server knowledge base.
 
-## User experience
+Signed-in customers use a server-side conversational AI service. It can handle follow-up questions, maintain conversation context, and restore conversations on another device after the same customer signs in. Conversation and approved FAQ data are held in the central Destini database configured for the API deployment.
 
-- The app header, home page and bottom navigation open Destini Designer.
-- Users select English, বাংলা or हिन्दी.
-- Questions are matched locally against the selected-language FAQ library.
-- The bot displays a localized answer and suggested follow-up questions.
-- Unmatched questions receive an honest fallback and are added to a local review queue.
+## Backend provider configuration
 
-## Administrator-approved training
+Set these variables in the backend's protected environment or secret manager:
 
-Open **Admin Dashboard → Destini Designer · FAQ training**. Select an unanswered question or enter a new one. An administrator must write the question and answer in all three supported languages and explicitly approve it. Only approved entries are added to the custom FAQ library. This prevents unreviewed user input from silently becoming bot knowledge.
+- `DESTINI_LLM_API_KEY`: provider credential; never put this in Android/Kivy code, app settings, Git or customer-visible API responses.
+- `DESTINI_LLM_MODEL`: the provider's model identifier.
+- `DESTINI_LLM_BASE_URL`: optional HTTPS OpenAI-compatible chat-completions URL. Defaults to the OpenAI chat-completions endpoint.
+- `DESTINI_DB_PATH`: optional shared database path. Defaults to `ASTRO_DATA_DIR/destini_cloud.db`.
 
-The current pending queue and approved custom FAQs are stored in the local app data directory at `~/.astrotrinity_ultra/destini_designer.db` (or the configured app data home). They are local to that installation; cloud synchronization, moderation across devices, analytics, and a hosted knowledge-management service are future work. Protect device storage and include this database in the user's own device backup strategy.
+The provider key and model must both be configured. Without them, the API returns HTTP 503 and does not silently pretend that a local FAQ answer is a generative response. Provider requests are made only from the backend over HTTPS with a bounded timeout and response size.
 
-## Safety and accuracy
+Use persistent storage and a single shared database or a properly shared database service for all API instances. A separate SQLite file on each ephemeral application instance will not synchronize knowledge or conversation history between devices. For multi-instance production deployments, migrate this storage layer to a managed relational database and apply migrations before scaling.
 
-The assistant presents astrology as a traditional cultural/interpretive practice, not a scientifically validated way to predict events. It must not claim certainty, diagnose illness, recommend medication, provide legal advice, or direct investment decisions. Health, legal and financial questions should be referred to qualified professionals. Gemstone/remedy content warns against expensive or coercive claims.
+## Cloud chat API
 
-## Extension
+- `POST /destini/chat`: authenticated customer chat. Accepts `message`, `language` (`en`, `bn`, `hi`) and optional `conversation_id`.
+- `GET /destini/conversations`: list the signed-in customer's recent conversations.
+- `GET /destini/conversations/{conversation_id}`: restore a conversation owned by the signed-in customer.
+- `DELETE /destini/conversations/{conversation_id}`: delete one conversation and its messages.
 
-`destini_designer.py` contains the FAQ seed topics, multilingual templates, matching, local unanswered-question queue and administrator-approved custom FAQ storage. Add new curated topic material with all three translations, and retain human review before approving user-submitted content.
+The server scopes every conversation lookup and deletion to the authenticated customer. Requests are bounded to 4,000 characters, context is limited to recent turns, and chat requests are rate-limited per customer. Guest users can still access the local curated FAQ mode; cloud AI requires a verified signed-in account.
+
+## Moderation and shared knowledge
+
+Unmatched customer questions are placed in a shared moderation queue. They are not added to the knowledge base automatically. Administrators authenticate through the existing private admin OTP session and use:
+
+- `GET /admin/destini/pending`: list pending, approved or rejected submissions.
+- `POST /admin/destini/pending/{id}/review`: approve or reject a submission.
+- `GET /admin/destini/knowledge`: inspect shared FAQ metadata.
+
+Approval requires a question and answer in all three supported languages. The approved FAQ is immediately available to all signed-in users of the same backend database. Rejected questions remain out of active knowledge. Review content before approval; do not train on private, abusive, misleading or unverified submissions.
+
+## Privacy and security
+
+Conversation messages are stored on the backend and sent to the configured AI provider to generate replies. Choose a provider and account configuration whose data handling terms meet your privacy requirements; tell customers this in the product privacy notice before launch. Never send passwords, OTPs, bank details, card data or government identity numbers to Destini. Do not ask customers to provide such information in chat.
+
+Customer account deletion also purges that customer's Destini messages, conversations, pending prompts and rate-limit rows. Customers can delete individual conversations. Protect the shared database with restricted file permissions, encrypted disks/backups, access controls, monitoring and a tested retention/backup policy. For production multi-instance scale, use a managed database rather than local ephemeral storage.
+
+## Safety
+
+Destini presents astrology as a cultural and reflective tradition, not a scientifically guaranteed prediction method. It must not diagnose, recommend medication, provide legal advice or direct investments. It should not pressure users to buy gemstones, yantras, mantras, rituals or paid remedies, and must not promise guaranteed outcomes. Health, legal and financial matters should be referred to qualified professionals.
+
+## Yantra and Mantra remedy navigation
+
+The app displays differently colored **Yantra Remedy** and **Mantra Remedy** shortcuts in its persistent header and footer on every screen. Each opens an informational page explaining the traditional practice and reminding users that it is optional and not a guaranteed cure or substitute for professional support.
