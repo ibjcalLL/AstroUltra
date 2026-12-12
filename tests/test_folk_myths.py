@@ -1,6 +1,6 @@
 import unittest
 
-from folk_myths import GENRES, STORIES, list_stories
+from folk_myths import GENRES, STORIES, list_stories, search_stories
 
 
 class FolkMythsExplorerTests(unittest.TestCase):
@@ -34,6 +34,16 @@ class FolkMythsExplorerTests(unittest.TestCase):
         invalid = list_stories(page="not-a-page", page_size="bad")
         self.assertEqual(invalid["page"], 1)
         self.assertEqual(invalid["page_size"], 5)
+
+    def test_search_and_region_filters_cover_entire_catalogue(self):
+        result = search_stories(query="Chhath", page=1, page_size=5)
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["stories"][0]["id"], "chhath")
+        region = search_stories(region="Rajasthan", page=1, page_size=5)
+        self.assertEqual(region["total"], 2)
+        self.assertTrue(all("Rajasthan" in item["region"] for item in region["stories"]))
+        last = search_stories(page=5, page_size=5)
+        self.assertEqual(last["stories"][0]["id"], "chhath")
 
     def test_every_entry_has_short_description_and_region(self):
         for story in STORIES:
