@@ -108,6 +108,17 @@ def _house_data(swe, jd, latitude, longitude, system=b"P"):
         cusps, angles = swe.houses_ex(jd, max(-65.0, min(65.0, latitude)), longitude, b"W")
         return [float(v) for v in cusps], float(angles[0]), "Placidus unavailable at this latitude; whole-sign fallback used."
 
+def _house_from_cusps(longitude, cusps):
+    values = [float(v) % 360.0 for v in cusps[:12]]
+    target = _norm(longitude)
+    for index, start in enumerate(values):
+        end = values[(index + 1) % 12]
+        span = (end - start) % 360.0
+        offset = (target - start) % 360.0
+        if offset < span or index == 11:
+            return index + 1
+    return 12
+
 def _nakshatra(longitude):
     position = _norm(longitude) / NAKSHATRA_SPAN
     index = min(26, int(position))
@@ -115,44 +126,28 @@ def _nakshatra(longitude):
             "pada": int((position - index) * 4) + 1,
             "within_degrees": (position - index) * NAKSHATRA_SPAN}
 
+def _lord_at(position, total_span, starting_lord):
+    start_index = next(i for i, item in enumerate(VIMSHOTTARI) if item[0] == starting_lord)
+    cursor = 0.0
+    for offset in range(9):
+        lord, years = VIMSHOTTARI[(start_index + offset) % 9]
+        span = total_span * years / 120.0
+        if position < cursor + span or offset == 8:
+            return lord, max(0.0, position - cursor), span
+        cursor += span
+    return VIMSHOTTARI[(start_index + 8) % 9][0], 0.0, total_span
+
 def _vimshottari_lords(longitude):
     nak = _nakshatra(longitude)
     start = nak["index"] % 9
+    star_lord = VIMSHOTTARI[start][0]
     within = nak["within_degrees"]
-    sequence = [VIMSHOTTARI[(start + i) % 9] for i in range(9)]
-    cursor = 0.0
-    for lord, years in [(name, years) for name, years in (VIMSHOTTARI[(start+i)%9] for i in range(9))]:
-        span = NAKSHATRA_SPAN * years / 120.0
-        if within < cursor + span or lord == sequence[-1]:
-            sub_fraction = max(0.0, min(1.0, (within - cursor) / span))
-            sub_start = cursor
-            sub_sequence = [VIMSHOTTARI[(VIMSHOTTARI.index((lord, dict(VIMSHOTTARI)[lord])) + i) % 9][0]
-                            for i in range(9)]
-            sub_cursor = sub_start
-            sub_lord = sequence[-1]
-            subsub_lord = sequence[-1]
-            for candidate in sub_sequence:
-                sub_span = span * dict(VIMSHOTTARI)[candidate] / 120.0
-                if within < sub_cursor + sub_span or candidate == sub_sequence[-1]:
-                    sub_lord = candidate
-                    subsub_fraction = max(0.0, min(1.0, (within - sub_cursor) / sub_span))
-                    subsub_cursor = sub_cursor
-                    subsub_sequence = [VIMSHOTTARI[(VIMSHOTTARI.index((candidate, dict(VIMSHOTTARI)[candidate])) + i) % 9][0]
-                                       for i in range(9)]
-                    for nested in subsub_sequence:
-                        nested_span = sub_span * dict(VIMSHOTTARI)[nested] / 120.0
-                        if within < subsub_cursor + nested_span or nested == subsub_sequence[-1]:
-                            subsub_lord = nested
-                            break
-                        subsub_cursor += nested_span
-                    break
-                sub_cursor += sub_span
-            return {"star_lord": sequence[0], "sub_lord": sub_lord,
-                    "sub_sub_lord": subsub_lord, "nakshatra": nak["name"],
-                    "pada": nak["pada"], "star_position_fraction": round(sub_fraction, 8)}
-        cursor += span
-    return {"star_lord": sequence[0], "sub_lord": sequence[-1],
-            "sub_sub_lord": sequence[-1], "nakshatra": nak["name"], "pada": nak["pada"]}
+    sub_lord, within_sub, sub_span = _lord_at(within, NAKSHATRA_SPAN, star_lord)
+    sub_sub_lord, _nested, _nested_span = _lord_at(within_sub, sub_span, sub_lord)
+    return {"star_lord": star_lord, "sub_lord": sub_lord,
+            "sub_sub_lord": sub_sub_lord, "nakshatra": nak["name"],
+            "pada": nak["pada"],
+            "star_position_fraction": round(within / NAKSHATRA_SPAN, 8)}
 
 def _planet_house(longitude, ascendant):
     return int((_norm(longitude) - _norm(ascendant)) // 30) % 12 + 1
@@ -185,6 +180,24 @@ def _vedic_aspects(positions, ascendant):
                             "traditional_offset": target})
     return aspects
 
+def _jaimini_rashi_drishti(positions):
+    movable = {0, 3, 6, 9}
+    fixed = {1, 4, 7, 10}
+    dual = {2, 5, 8, 11}
+    result = []
+    for planet, values in positions.items():
+        source = _sign(values["longitude"])["index"]
+        if source in movable:
+            targets = fixed
+        elif source in fixed:
+            targets = movable
+        else:
+            targets = dual
+        aspects = [SIGNS[t] for t in sorted(targets)
+                   if min((source-t) % 12, (t-source) % 12) > 1]
+        result.append({"planet": planet, "sign": SIGNS[source], "aspects_signs": aspects})
+    return result
+
 def _chara_karakas(positions):
     ranked = sorted(
         ((positions[name]["longitude"] % 30.0, name) for name in VEDIC_PLANETS),
@@ -197,33 +210,18 @@ def _chara_karakas(positions):
             for i, label in enumerate(labels)]
 
 def _annual_solar_return(swe, natal_sun, target_year):
-    start = swe.julday(int(target_year), 1, 1, 0)
-    end = swe.julday(int(target_year) + 1, 1, 1, 0)
-    start_lon = _planet_positions(swe, start)["Sun"]["longitude"]
-    wanted_delta = (natal_sun - start_lon) % 360.0
-    estimate = start + wanted_delta / 0.98564736
-    lo, hi = max(start, estimate - 3.0), min(end, estimate + 3.0)
-    def signed(jd):
-        return (( _planet_positions(swe, jd)["Sun"]["longitude"] - natal_sun + 180.0) % 360.0) - 180.0
-    flo, fhi = signed(lo), signed(hi)
-    if flo > 0 and fhi > 0:
-        lo, hi = estimate - 6.0, estimate
-        flo, fhi = signed(lo), signed(hi)
-    if flo < 0 and fhi < 0:
-        lo, hi = estimate, estimate + 6.0
-        flo, fhi = signed(lo), signed(hi)
-    if flo * fhi > 0:
-        raise RuntimeError("Could not bracket the annual solar return.")
-    for _ in range(48):
-        mid = (lo + hi) / 2.0
-        fm = signed(mid)
-        if abs(fm) < 1e-8:
-            return mid
-        if flo * fm <= 0:
-            hi, fhi = mid, fm
-        else:
-            lo, flo = mid, fm
-    return (lo + hi) / 2.0
+    # Newton iteration around the birthday season; Swiss Ephemeris supplies daily speed.
+    jd = swe.julday(int(target_year), 1, 1, 0)
+    start_lon = _planet_positions(swe, jd)["Sun"]["longitude"]
+    jd += ((natal_sun - start_lon) % 360.0) / 0.98564736
+    for _ in range(10):
+        sun = _planet_positions(swe, jd)["Sun"]
+        delta = ((natal_sun - sun["longitude"] + 180.0) % 360.0) - 180.0
+        speed = sun["speed_longitude"] or 0.98564736
+        jd += delta / speed
+        if abs(delta) < 1e-8:
+            break
+    return jd
 
 def _julian_to_utc(swe, jd):
     year, month, day, hour = swe.revjul(jd)
@@ -269,7 +267,7 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
         "method": "Jaimini Chara Karaka and Rashi Drishti framework",
         "chara_karakas": _chara_karakas(sidereal),
         "ascendant_sign": _sign(sidereal_asc)["sign"],
-        "rashi_drishti_rule": "Movable signs aspect fixed signs except adjacent; fixed signs aspect movable signs except adjacent; dual signs aspect other dual signs.",
+        "rashi_drishti_rule": "Movable signs aspect fixed signs except adjacent; fixed signs aspect movable signs except adjacent; dual signs aspect other dual signs.",\n        "rashi_drishti": _jaimini_rashi_drishti(sidereal),
         "themes": ["roles", "relationships", "life-direction"],
     }
     annual_jd = _annual_solar_return(swe, positions["Sun"]["longitude"], int(target_year))
@@ -283,9 +281,9 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
         "solar_return_utc": _julian_to_utc(swe, annual_jd).isoformat(),
         "annual_ascendant": _sign(annual_asc),
         "muntha_sign": SIGNS[muntha],
-        "annual_sun_house": _planet_house(annual_positions["Sun"]["longitude"], annual_asc),
+        "annual_sun_house": _house_from_cusps(annual_positions["Sun"]["longitude"], annual_cusps),
         "house_note": annual_note,
-        "themes": ["annual-cycle", "yearly-focus"],
+        "annual_planetary_positions": {n: {**_sign(v["longitude"]), "house": _house_from_cusps(v["longitude"], annual_cusps)} for n, v in annual_positions.items()},\n        "themes": ["annual-cycle", "yearly-focus"],
     }
     western = {
         "method": "Western Tropical (Placidus houses)",
@@ -300,7 +298,7 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
     hellenistic = {
         "method": "Hellenistic Tropical (Whole Sign houses and sect)",
         "ascendant_sign": _sign(tropical_asc)["sign"],
-        "sect": "day" if _norm(positions["Sun"]["longitude"] - tropical_asc) < 180 else "night",
+        "sect": "day" if _norm(positions["Sun"]["longitude"] - tropical_asc) >= 180 else "night",
         "planetary_signs_and_houses": {n: {**_sign(v["longitude"]),
                                            "house": _planet_house(v["longitude"], tropical_asc)}
                                        for n, v in positions.items()},
@@ -350,11 +348,11 @@ def _kp_analysis(swe, jd, kp_positions, kp_asc, tropical_cusps, kp_ayanamsa):
               "moon_sign_lord": SIGN_RULERS[_sign(moon["longitude"])["index"]],
               "moon_star_lord": moon_lords["star_lord"]}
     return [
-        {"method": "KP Stellar Lord (Nakshatra lord)", "planet_lords": planet_lords},
-        {"method": "KP Sub-Lord and Sub-Sub-Lord", "planet_sub_lords": planet_lords},
-        {"method": "KP Placidus Cuspal Sub-Lords", "cuspal_sub_lords": cusps},
-        {"method": "KP Four/Five-Step Significators", "house_significators": significators},
-        {"method": "KP Ruling Planets", "ruling_planets": ruling},
+        {"method": "KP Stellar Lord (Nakshatra lord)", "planet_lords": planet_lords, "themes": ["stellar-rulership", "planetary-signification"]},
+        {"method": "KP Sub-Lord and Sub-Sub-Lord", "planet_sub_lords": planet_lords, "themes": ["subdivision", "event-discrimination"]},
+        {"method": "KP Placidus Cuspal Sub-Lords", "cuspal_sub_lords": cusps, "themes": ["house-cusps", "sub-lord-analysis"]},
+        {"method": "KP Four/Five-Step Significators", "house_significators": significators, "themes": ["house-signification", "topic-comparison"]},
+        {"method": "KP Ruling Planets", "ruling_planets": ruling, "themes": ["ruling-planets", "timing-context"]},
     ]
 
 def _julian_weekday(swe, jd):
@@ -454,18 +452,25 @@ def _palmistry(observations):
     ]
     return readings
 
-def _themes(methods):
-    counts = Counter()
-    for method in methods:
-        counts.update(set(method.get("themes", [])))
-    return [{"theme": theme, "systems_reporting": count}
-            for theme, count in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]
+def _themes(astrology, kp, numerology, palmistry):
+    groups = {
+        "astrology": astrology, "kp_astrology": kp,
+        "numerology": numerology, "palmistry": palmistry,
+    }
+    theme_sources = {}
+    for discipline, methods in groups.items():
+        for theme in set(theme for method in methods for theme in method.get("themes", [])):
+            theme_sources.setdefault(theme, []).append(discipline)
+    return [{"theme": theme, "disciplines_reporting": len(sources),
+             "disciplines": sorted(sources)}
+            for theme, sources in sorted(theme_sources.items(),
+                                         key=lambda item: (-len(item[1]), item[0]))]
+
 
 def _time_sensitivity(swe, jd, latitude, longitude, base_positions, tropical_asc, tropical_cusps):
-    before = jd - 1.0 / 86400.0
+    # Compare the exact entered second with the immediately following second.
     after = jd + 1.0 / 86400.0
-    p_before, p_after = _planet_positions(swe, before), _planet_positions(swe, after)
-    _, asc_before, _ = _house_data(swe, before, latitude, longitude, b"P")
+    p_before, p_after = base_positions, _planet_positions(swe, after)
     _, asc_after, _ = _house_data(swe, after, latitude, longitude, b"P")
     changes = {}
     for name in ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu"):
@@ -473,14 +478,14 @@ def _time_sensitivity(swe, jd, latitude, longitude, base_positions, tropical_asc
     return {
         "input_resolution_seconds": 1,
         "comparison_interval_seconds": 1,
-        "ascendant_shift_arcseconds_per_second": round(_angle_distance(asc_before, asc_after) * 3600, 6),
+        "ascendant_shift_arcseconds_per_second": round(_angle_distance(tropical_asc, asc_after) * 3600, 6),
         "planetary_longitude_shift_arcseconds_per_second": changes,
-        "ascendant_sign_changes_across_one_second": _sign(asc_before)["sign"] != _sign(asc_after)["sign"],
+        "ascendant_sign_changes_across_one_second": _sign(tropical_asc)["sign"] != _sign(asc_after)["sign"],
         "planet_sign_changes_across_one_second": {
             name: _sign(p_before[name]["longitude"])["sign"] != _sign(p_after[name]["longitude"])["sign"]
             for name in ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu")
         },
-        "interpretation": "This quantifies calculation sensitivity to a one-second birth-time change. It does not measure or guarantee the timing or accuracy of future events.",
+        "interpretation": "This compares the chart at the entered second with the chart one second later. It measures computational sensitivity, not the timing or accuracy of future events.",
     }
 
 def comparative_reading(payload):
@@ -521,7 +526,7 @@ def comparative_reading(payload):
         "kp_methods": kp,
         "numerology_methods": numerology,
         "palmistry_methods": palmistry,
-        "comparative_themes": _themes(combined),
+        "comparative_themes": _themes(astrology, kp, numerology, palmistry),
         "time_sensitivity": sensitivity,
         "calculation_notes": [
             "Astrology and palmistry are cultural/spiritual traditions, not scientifically established prediction methods.",
