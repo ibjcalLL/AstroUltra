@@ -1,71 +1,13 @@
+- name: Set up Python
+  uses: actions/setup-python@v5
+  with:
+    python-version: "3.12.10"
 
-name: AstroTrinity Ultra V8 Android Build
+- name: Install build dependencies
+  run: |
+    python -m pip install --upgrade pip setuptools wheel
+    pip install buildozer==1.5.0 cython==0.29.36
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
-    paths:
-      - "astrotrinity.py"
-      - "buildozer.spec"
-      - ".github/workflows/build-auto.yml"
 
-permissions:
-  contents: read
 
-jobs:
-  android-build:
-    name: Build AstroTrinity Ultra APK
-    runs-on: ubuntu-22.04
-    timeout-minutes: 120
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Build Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip \
-            autoconf automake libtool \
-            pkg-config zlib1g-dev \
-            libncurses5-dev libncursesw5-dev \
-            libtinfo5 cmake \
-            libffi-dev libssl-dev
-
-      - name: Install Buildozer
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "buildozer==1.5.0" \
-            "Cython==0.29.36"
-
-      - name: Verify Build Configuration
-        run: |
-          grep -E 'p4a.branch|android.api|android.minapi|android.ndk|requirements' buildozer.spec
-
-      - name: Build APK
-        run: |
-          buildozer android debug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: AstroTrinity-Ultra-V8-APK
-          path: bin/*.apk
-          if-no-files-found: error
-          retention-days: 30
+    
