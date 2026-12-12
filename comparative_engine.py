@@ -406,8 +406,9 @@ def _numerology(full_name, birth_date):
     digits = [int(ch) for ch in birth_date if ch.isdigit()]
     day = int(birth_date[8:10])
     full_total = sum(digits)
-    mulank = _reduce_number(day)
-    bhagyank = _reduce_number(full_total)
+    mulank = _reduce_number(day, preserve_master=False)
+    bhagyank = _reduce_number(full_total, preserve_master=False)
+    life_path = _reduce_number(full_total, preserve_master=True)
     pyth = _pythagorean_name(full_name)
     chald = _chaldean_name(full_name)
     grid = {str(n): 0 for n in range(1, 10)}
@@ -421,8 +422,8 @@ def _numerology(full_name, birth_date):
         {"method": "Chaldean Name Numerology", "name_number": chald["value"],
          "compound_number": chald["compound"], "traditional_reading": _number_symbolism(chald["value"]),
          "themes": ["name-vibration", "traditional-number-symbolism"]},
-        {"method": "Pythagorean Life Path", "life_path": bhagyank,
-         "traditional_reading": _number_symbolism(bhagyank),
+        {"method": "Pythagorean Life Path", "life_path": life_path,
+         "traditional_reading": _number_symbolism(life_path),
          "themes": ["life-direction", "personal-cycle"]},
         {"method": "Indian/Vedic Mulank and Bhagyank", "mulank": mulank,
          "bhagyank": bhagyank, "mulank_reading": _number_symbolism(mulank),
