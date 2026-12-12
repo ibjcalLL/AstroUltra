@@ -327,7 +327,7 @@ def _checkout_session(token):
     return row, token_hash
 
 
-def _checkout_page_html(row, token):
+def _checkout_page_html(row, token, nonce):
     key_id, _ = _provider_credentials()
     plan = PLAN_DEFINITIONS[row["plan_id"]]
     # All dynamic values are JSON encoded; no customer-provided HTML is interpolated.
@@ -351,7 +351,7 @@ h1{color:#f5d77b}button{background:#f5d77b;color:#171b38;border:0;border-radius:
 <p id="status">Your payment is processed by Razorpay. AstroUltra never receives or stores your card or UPI PIN.</p>
 <button id="pay">Continue to secure payment</button>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script>
+<script nonce="""" + html.escape(nonce) + """>
 const options={key:""" + key_json + """,order_id:""" + order_json + """,amount:""" + amount_json + """,currency:""" + currency_json + """,name:""" + name_json + """,description:""" + description_json + """,
 handler:async function(response){
  document.getElementById("status").textContent="Verifying payment securely…";
@@ -491,13 +491,14 @@ def create_billing_router(validate_customer_session):
             return HTMLResponse("<h2>Payment already confirmed</h2><p>Return to AstroUltra and refresh premium access.</p>")
         if row["status"] != "pending":
             raise HTTPException(status_code=409, detail="This checkout order is no longer payable.")
+        nonce = secrets.token_urlsafe(18)
         return HTMLResponse(
-            _checkout_page_html(row, token),
+            _checkout_page_html(row, token, nonce),
             headers={
                 "Cache-Control": "no-store",
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'nonce-" + nonce + "' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
             },
         )
 
