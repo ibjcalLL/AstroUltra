@@ -1223,6 +1223,136 @@ def run_android():
 
 
 
+        def _comparative_prediction_page(self):
+            self._add_title(
+                "All-in-One Comparative Predictions",
+                "Astrology · KP Astrology · Numerology · Palmistry"
+            )
+            if not self.api or not self.api.token:
+                self.page.add_widget(self._label(
+                    "Sign in to calculate and view a private comparative reading.",
+                    dp(58), "13sp"
+                ))
+                self.page.add_widget(self._button("Sign in", lambda *_: self.show_page("login")))
+                return
+            self.page.add_widget(self._label(
+                "Enter the recorded local birth time to the nearest second, IANA timezone and birth-place coordinates. "
+                "Palmistry uses your own observations; no hand photo is required.",
+                dp(92), "12sp"
+            ))
+            self.comparative_fields = {}
+            fields = [
+                ("full_name", "Full name (for name numerology)", ""),
+                ("birth_date", "Birth date YYYY-MM-DD", ""),
+                ("birth_time", "Birth time HH:MM:SS (seconds required)", ""),
+                ("timezone", "IANA timezone e.g. Asia/Kolkata", "Asia/Kolkata"),
+                ("latitude", "Birth latitude (-90 to 90)", ""),
+                ("longitude", "Birth longitude (-180 to 180)", ""),
+                ("target_year", "Tajika annual chart year (e.g. 2026)", ""),
+            ]
+            for key, hint, default in fields:
+                field = self._input(hint)
+                field.text = default
+                self.comparative_fields[key] = field
+                self.page.add_widget(field)
+            self.page.add_widget(self._label(
+                "Palmistry observations (optional): hand shape earth/air/fire/water; "
+                "finger length short/balanced/long; thumb flexible/balanced/firm.",
+                dp(70), "12sp"
+            ))
+            for key, hint in [
+                ("hand_shape", "Hand shape: earth, air, fire or water"),
+                ("finger_length", "Finger length: short, balanced or long"),
+                ("thumb_style", "Thumb: flexible, balanced or firm"),
+                ("mounts", "Mounts e.g. Jupiter=prominent, Venus=balanced"),
+                ("lines", "Lines e.g. heart=clear, head=straight, life=deep, fate=faint"),
+            ]:
+                field = self._input(hint)
+                self.comparative_fields[key] = field
+                self.page.add_widget(field)
+            self.page.add_widget(self._button(
+                "Calculate all methods and compare", self._comparative_submit
+            ))
+            self.comparative_output = TextInput(
+                text="Your comparative report will appear here.",
+                readonly=True, multiline=True, size_hint_y=None, height=dp(760),
+                font_size="12sp", foreground_color=self.INK,
+                background_color=(1, 1, 1, 1)
+            )
+            self.page.add_widget(self.comparative_output)
+            self.page.add_widget(self._button(
+                "Back to account dashboard", lambda *_: self.show_page("dashboard"), False
+            ))
+
+        def _comparative_submit(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Please sign in to calculate a comparative report.")
+                return
+            fields = self.comparative_fields
+            def parse_observations(value):
+                result = {}
+                for item in value.split(","):
+                    if "=" in item:
+                        key, observation = item.split("=", 1)
+                        key, observation = key.strip(), observation.strip().lower()
+                        if key and observation:
+                            result[key] = observation
+                return result
+            try:
+                payload = {
+                    "full_name": fields["full_name"].text.strip(),
+                    "birth_date": fields["birth_date"].text.strip(),
+                    "birth_time": fields["birth_time"].text.strip(),
+                    "timezone": fields["timezone"].text.strip(),
+                    "latitude": float(fields["latitude"].text.strip()),
+                    "longitude": float(fields["longitude"].text.strip()),
+                    "palmistry": {
+                        "hand_shape": fields["hand_shape"].text.strip().lower(),
+                        "finger_length": fields["finger_length"].text.strip().lower(),
+                        "thumb_style": fields["thumb_style"].text.strip().lower(),
+                        "mounts": parse_observations(fields["mounts"].text),
+                        "lines": parse_observations(fields["lines"].text),
+                    }
+                }
+                if fields["target_year"].text.strip():
+                    payload["target_year"] = int(fields["target_year"].text.strip())
+            except ValueError:
+                self._set_status("Check the birth coordinates and target year. Use decimal latitude/longitude.")
+                return
+            self._set_status("Calculating planetary positions, KP subdivisions and comparative methods…")
+            self._run_async(
+                lambda: self.api.comparative_reading(payload),
+                self._comparative_loaded
+            )
+
+        def _comparative_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            import json
+            sections = [
+                ("ASTROLOGY — SIX METHODS", result.get("astrology_methods", [])),
+                ("KP ASTROLOGY — FIVE METHODS", result.get("kp_methods", [])),
+                ("NUMEROLOGY — FIVE METHODS", result.get("numerology_methods", [])),
+                ("PALMISTRY — FIVE METHODS", result.get("palmistry_methods", [])),
+            ]
+            output = [
+                "BIRTH DATA\\n" + json.dumps(result.get("birth_data", {}), indent=2, ensure_ascii=False),
+                "\\nONE-SECOND TIME SENSITIVITY\\n" + json.dumps(result.get("time_sensitivity", {}), indent=2, ensure_ascii=False),
+            ]
+            for heading, items in sections:
+                output.append("\\n" + heading)
+                for item in items:
+                    output.append(json.dumps(item, indent=2, ensure_ascii=False))
+            output.append("\\nCROSS-SYSTEM THEMES\\n" + json.dumps(
+                result.get("comparative_themes", []), indent=2, ensure_ascii=False
+            ))
+            output.append("\\nCALCULATION NOTES\\n" + "\\n".join(
+                "• " + str(note) for note in result.get("calculation_notes", [])
+            ))
+            self.comparative_output.text = "\\n\\n".join(output)
+            self._set_status("Comparative report calculated. One-second sensitivity is measured, not predictive certainty.")
+
         def _admin_wellness_page(self):
             self._add_title("Wellness consultation requests", "Review customer requests and confirm or decline availability.")
             self.admin_wellness_results = BoxLayout(
