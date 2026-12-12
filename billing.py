@@ -396,28 +396,55 @@ def create_billing_router(validate_customer_session):
         event_type = payload.get("event", "")
         now = int(time.time())
         with _db() as db:
-            try:
+            prior = db.execute(
+                "SELECT event_type, processed FROM billing_webhook_events WHERE event_id = ?",
+                (event_id,)
+            ).fetchone()
+            if prior and prior["processed"]:
+                return {"status": "duplicate_ignored"}
+            if prior and prior["event_type"] != event_type[:100]:
+                raise HTTPException(status_code=409, detail="Webhook event identifier conflict.")
+            if not prior:
                 db.execute(
                     "INSERT INTO billing_webhook_events(event_id, event_type, received, processed) VALUES (?, ?, ?, 0)",
                     (event_id, event_type[:100], now)
                 )
-            except sqlite3.IntegrityError:
-                return {"status": "duplicate_ignored"}
         processed = True
-        if event_type == "payment.captured":
-            try:
+        try:
+            if event_type == "payment.captured":
                 entity = payload["payload"]["payment"]["entity"]
                 processed = _activate_paid_order(
                     entity["order_id"], entity["id"], entity["amount"], entity["currency"]
                 )
-            except (KeyError, TypeError, ValueError):
-                processed = False
+            elif event_type == "refund.processed":
+                entity = payload["payload"]["refund"]["entity"]
+                with _db() as db:
+                    order = db.execute(
+                        "SELECT * FROM billing_orders WHERE payment_id = ?",
+                        (entity["payment_id"],)
+                    ).fetchone()
+                    if order and int(entity.get("amount", 0)) >= order["amount_paise"]:
+                        db.execute(
+                            "UPDATE billing_orders SET status = 'refunded', updated = ? WHERE id = ?",
+                            (now, order["id"])
+                        )
+                        db.execute(
+                            "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
+                            (order["id"],)
+                        )
+                    elif order:
+                        db.execute(
+                            "UPDATE billing_orders SET status = 'partially_refunded', updated = ? WHERE id = ?",
+                            (now, order["id"])
+                        )
+        except (KeyError, TypeError, ValueError):
+            processed = False
         with _db() as db:
             db.execute(
                 "UPDATE billing_webhook_events SET processed = ? WHERE event_id = ?",
                 (1 if processed else 0, event_id)
             )
-        if not processed and event_type == "payment.captured":
+        if not processed:
             raise HTTPException(status_code=500, detail="Payment event could not be applied.")
         return {"status": "accepted"}
 
