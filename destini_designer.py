@@ -22,7 +22,7 @@ QUESTION_TEMPLATES = {
 
 def _normalise(value):
     value = str(value or "").casefold()
-    return " ".join(re.findall(r"[^\\W_]+", value, flags=re.UNICODE))
+    return " ".join(re.findall(r"[^\W_]+", value, flags=re.UNICODE))
 
 def _tokens(value):
     ignored = {"what", "does", "how", "why", "can", "the", "is", "a", "an", "in", "my", "to", "about", "কী", "কি", "কেন", "কিভাবে", "কীভাবে", "में", "का", "की", "क्या", "कैसे", "और"}
