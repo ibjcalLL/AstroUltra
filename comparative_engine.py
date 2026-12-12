@@ -230,7 +230,7 @@ def _julian_to_utc(swe, jd):
     minute, second = divmod(rem, 60)
     return datetime(int(year), int(month), int(day), int(h), int(minute), int(second), tzinfo=timezone.utc)
 
-def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
+def _astrology(swe, jd, latitude, longitude, positions, birth_local, target_year):
     tropical_cusps, tropical_asc, house_note = _house_data(swe, jd, latitude, longitude, b"P")
     lahiri_mode = getattr(swe, "SIDM_LAHIRI", 1)
     swe.set_sid_mode(lahiri_mode)
@@ -278,7 +278,7 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
     annual_positions_sidereal = {n: {**v, "longitude": _norm(v["longitude"] - lahiri_ayanamsa)}
                                  for n, v in annual_positions.items()}
     annual_cusps_sidereal = [_norm(c-lahiri_ayanamsa) for c in annual_cusps]
-    years_elapsed = max(0, int(target_year) - birth_utc.year)
+    years_elapsed = max(0, int(target_year) - birth_local.year)
     muntha = (int(_sign(sidereal_asc)["index"]) + years_elapsed) % 12
     tajika = {
         "method": "Tajika Varshaphala (Lahiri sidereal annual solar-return chart)",
@@ -327,7 +327,7 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
         "western_cusps": tropical_cusps, "house_note": house_note,
     }
 
-def _kp_analysis(swe, jd, kp_positions, kp_asc, tropical_cusps, kp_ayanamsa):
+def _kp_analysis(swe, jd, kp_positions, kp_asc, tropical_cusps, kp_ayanamsa, weekday_index=None):
     planet_lords = {name: _vimshottari_lords(value["longitude"])
                     for name, value in kp_positions.items()}
     cusps = []
@@ -347,7 +347,7 @@ def _kp_analysis(swe, jd, kp_positions, kp_asc, tropical_cusps, kp_ayanamsa):
     moon = kp_positions["Moon"]
     asc_lords = _vimshottari_lords(kp_asc)
     moon_lords = _vimshottari_lords(moon["longitude"])
-    weekday = _julian_weekday(swe, jd)
+    weekday = _julian_weekday(swe, jd) if weekday_index is None else int(weekday_index)
     ruling = {"weekday_lord": WEEKDAY_LORDS[weekday],
               "ascendant_sign_lord": SIGN_RULERS[_sign(kp_asc)["index"]],
               "ascendant_star_lord": asc_lords["star_lord"],
@@ -357,7 +357,7 @@ def _kp_analysis(swe, jd, kp_positions, kp_asc, tropical_cusps, kp_ayanamsa):
         {"method": "KP Stellar Lord (Nakshatra lord)", "planet_lords": planet_lords, "themes": ["stellar-rulership", "planetary-signification"]},
         {"method": "KP Sub-Lord and Sub-Sub-Lord", "planet_sub_lords": planet_lords, "themes": ["subdivision", "event-discrimination"]},
         {"method": "KP Placidus Cuspal Sub-Lords", "cuspal_sub_lords": cusps, "themes": ["house-cusps", "sub-lord-analysis"]},
-        {"method": "KP Four/Five-Step Significators", "house_significators": significators, "themes": ["house-signification", "topic-comparison"]},
+        {"method": "KP Planetary House Significators (occupancy and ownership)", "house_significators": significators, "themes": ["house-signification", "topic-comparison"]},
         {"method": "KP Ruling Planets", "ruling_planets": ruling, "themes": ["ruling-planets", "timing-context"]},
     ]
 
@@ -516,9 +516,9 @@ def comparative_reading(payload):
     with _ENGINE_LOCK:
         positions = _planet_positions(swe, jd)
         tropical_cusps, tropical_asc, house_note = _house_data(swe, jd, latitude, longitude, b"P")
-        astrology, context = _astrology(swe, jd, latitude, longitude, positions, utc_dt, target_year)
+        astrology, context = _astrology(swe, jd, latitude, longitude, positions, local, target_year)
         kp = _kp_analysis(swe, jd, context["kp_positions"], context["kp_asc"],
-                          context["western_cusps"], context["kp"])
+                          context["western_cusps"], context["kp"], local.weekday())
         sensitivity = _time_sensitivity(swe, jd, latitude, longitude, positions,
                                          tropical_asc, tropical_cusps)
     numerology = _numerology(full_name, birth_date)
