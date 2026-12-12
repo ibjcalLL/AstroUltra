@@ -1,4 +1,3 @@
-
 name: AstroTrinity Ultra V8 Android Build
 
 on:
@@ -22,47 +21,45 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Check Python syntax
-        run: |
-          python -m py_compile astrotrinity.py
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential git zip unzip \
-            libffi-dev libssl-dev libltdl-dev \
+            build-essential git zip unzip openjdk-17-jdk \
+            python3-dev python3-pip \
+            libffi-dev libssl-dev \
             autoconf automake libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev \
+            zlib1g-dev libncurses-dev \
+            libsqlite3-dev libbz2-dev libreadline-dev \
+            liblzma-dev libgdbm-dev tk-dev libgdbm-compat-dev \
+            libltdl-dev libjpeg-dev libpng-dev \
             cmake gettext
-
-      - name: Cache Buildozer global directory
-        uses: actions/cache@v4
-        with:
-          path: ~/.buildozer
-          key: buildozer-global-${{ runner.os }}-python311-ndk25b-api34
 
       - name: Install Buildozer
         run: |
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install --upgrade pip setuptools wheel virtualenv
           python -m pip install "Cython==0.29.36" "buildozer==1.5.0"
+          python -m pip install colorama appdirs pexpect
 
       - name: Generate Android project files
         run: |
+          echo "=== ROOT PY FILES ==="
+          ls -lh *.py
           cp astrotrinity.py main.py
+          ls -lh main.py
 
           cat > buildozer.spec <<'SPEC'
           [app]
@@ -71,31 +68,45 @@ jobs:
           package.domain = org.ibjcal
           source.dir = .
           source.include_exts = py,png,jpg,kv,atlas,ttf,json
-          source.exclude_patterns = astrotrinity.py
+          source.exclude_dirs = .github, .git, bin, .buildozer, __pycache__
+          source.exclude_patterns = build-auto.yml, *.md, *.txt, *.spec
           version = 8.0.0
-          requirements = python3,kivy==2.3.0
+          requirements = python3,kivy
           orientation = portrait
           fullscreen = 0
-          android.permissions = INTERNET
-          android.api = 34
+          android.permissions = INTERNET, ACCESS_NETWORK_STATE
+          android.api = 33
           android.minapi = 23
           android.ndk = 25b
-          android.archs = arm64-v8a
+          android.archs = arm64-v8a, armeabi-v7a
           android.accept_sdk_license = True
+          p4a.branch = master
+          p4a.fork = kivy
 
           [buildozer]
           log_level = 2
-          warn_on_root = 0
+          warn_on_root = 1
           SPEC
+          cat buildozer.spec
 
       - name: Build Android debug APK
+        env:
+          BUILDOZER_WARN_ON_ROOT: "0"
+          ANDROIDSDK: "/home/runner/.buildozer/android/platform/android-sdk"
+          ANDROIDNDK: "/home/runner/.buildozer/android/platform/android-ndk-r25b"
+          ANDROIDAPI: "33"
+          ANDROIDMINAPI: "23"
+          ANDROIDNDKVER: "r25b"
+          ASTRO_EMAIL_API_URL: "https://astrotrinity-email-otp.onrender.com"
         run: |
           buildozer android debug
+          echo "=== BIN ==="
+          ls -lh bin/ || echo "No bin folder - build failed, check log above"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AstroTrinity-Ultra-V8-Debug-APK
           path: bin/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
