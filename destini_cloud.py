@@ -4,6 +4,7 @@ The LLM provider is called only by this server. Provider credentials never leave
 the backend. Conversation history and FAQ knowledge are shared across devices
 through the central database. Unknown questions are queued for human review.
 """
+import difflib
 import json
 import os
 import secrets
@@ -130,6 +131,18 @@ def _rate_limit(customer_id):
             raise HTTPException(status_code=429, detail="Destini is busy. Please wait a minute and try again.")
         db.execute("INSERT INTO destini_rate_limits(customer_id, created) VALUES (?, ?)", (customer_id, now))
 
+def _is_known_question(question, language):
+    cleaned = " ".join(str(question).casefold().split())
+    best = 0.0
+    with _db() as db:
+        rows = db.execute("SELECT questions_json FROM destini_faq WHERE active=1").fetchall()
+    for row in rows:
+        questions = json.loads(row["questions_json"])
+        candidate = " ".join(str(questions.get(language, "")).casefold().split())
+        if candidate:
+            best = max(best, difflib.SequenceMatcher(None, cleaned, candidate).ratio())
+    return best >= 0.58
+
 def _approved_knowledge(language):
     with _db() as db:
         rows = db.execute(
@@ -238,11 +251,12 @@ def create_destini_customer_router(validate_customer_session):
                 (conversation_id, customer_id, data.language, answer, int(time.time()))
             )
             db.execute("UPDATE destini_conversations SET updated=? WHERE id=?", (int(time.time()), conversation_id))
-            # Add the user question to moderation queue. Duplicates are harmless; admins decide what is suitable for FAQ.
-            db.execute(
-                "INSERT INTO destini_pending(question, language, customer_id, created) VALUES (?, ?, ?, ?)",
-                (message[:MAX_MESSAGE_LENGTH], data.language, customer_id, int(time.time()))
-            )
+        if not _is_known_question(message, data.language):
+            with _db() as db:
+                db.execute(
+                    "INSERT INTO destini_pending(question, language, customer_id, created) VALUES (?, ?, ?, ?)",
+                    (message[:MAX_MESSAGE_LENGTH], data.language, customer_id, int(time.time()))
+                )
         return {"conversation_id": conversation_id, "answer": answer, "language": data.language}
 
     @router.get("/conversations")
@@ -270,6 +284,20 @@ def create_destini_customer_router(validate_customer_session):
                 (conversation_id, int(customer["customer_id"]))
             ).fetchall()
         return {"conversation_id": conversation_id, "messages": [dict(row) for row in rows]}
+
+    @router.delete("/conversations/{conversation_id}")
+    def delete_conversation(conversation_id: str, authorization: str = Header(default="")):
+        _, customer = validate_customer_session(authorization)
+        with _db() as db:
+            owner = db.execute(
+                "SELECT id FROM destini_conversations WHERE id=? AND customer_id=?",
+                (conversation_id, int(customer["customer_id"]))
+            ).fetchone()
+            if not owner:
+                raise HTTPException(status_code=404, detail="Conversation not found.")
+            db.execute("DELETE FROM destini_messages WHERE conversation_id=?", (conversation_id,))
+            db.execute("DELETE FROM destini_conversations WHERE id=?", (conversation_id,))
+        return {"status": "deleted"}
 
     return router
 
@@ -325,7 +353,7 @@ def create_destini_admin_router(validate_admin_session):
                 "UPDATE destini_pending SET status=?, reviewed=?, reviewer='super_admin', review_note=? WHERE id=?",
                 ("approved" if data.decision == "approve" else "rejected", now, data.note.strip(), pending_id)
             )
-        return {"status": data.decision + "d" if data.decision == "approve" else "rejected", "pending_id": pending_id}
+        return {"status": "approved" if data.decision == "approve" else "rejected", "pending_id": pending_id}
 
     @router.get("/knowledge")
     def knowledge(authorization: str = Header(default="")):
