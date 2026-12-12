@@ -16,6 +16,6 @@ jobs:
       - name: Install authentication dependency
         run: python -m pip install fastapi argon2-cffi
       - name: Compile application
-        run: python -m py_compile astrotrinity.py customer_auth.py customer_admin.py
+        run: python -m py_compile astrotrinity.py customer_auth.py customer_admin.py customer_api.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
