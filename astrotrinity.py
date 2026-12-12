@@ -1214,12 +1214,13 @@ def run_android():
             self.admin_billing_summary = self._label("Loading secure payment configuration…", dp(150), "13sp")
             self.page.add_widget(self.admin_billing_summary)
             self.page.add_widget(self._button("Refresh configuration", self._admin_billing_status, False))
-            self.page.add_widget(self._button("Enable test payments", lambda *_: self._admin_set_billing_activation(True, False)))
-            self.page.add_widget(self._button(
-                "Enable LIVE payments · confirm merchant and bank verified",
-                lambda *_: self._admin_set_billing_activation(True, True)
-            ))
-            self.page.add_widget(self._button("Disable customer checkout", lambda *_: self._admin_set_billing_activation(False, False), False))
+            self.admin_billing_actions = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(6)
+            )
+            self.admin_billing_actions.bind(
+                minimum_height=self.admin_billing_actions.setter("height")
+            )
+            self.page.add_widget(self.admin_billing_actions)
             self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
             self._admin_billing_status()
 
@@ -1252,6 +1253,24 @@ def run_android():
                 summary = "\n".join(lines)
                 if hasattr(self, "admin_billing_summary"):
                     self.admin_billing_summary.text = summary
+                if hasattr(self, "admin_billing_actions"):
+                    self.admin_billing_actions.clear_widgets()
+                    mode = result.get("mode")
+                    if mode == "test":
+                        self.admin_billing_actions.add_widget(self._button(
+                            "Enable TEST payments",
+                            lambda *_: self._admin_set_billing_activation(True, False)
+                        ))
+                    elif mode == "live":
+                        self.admin_billing_actions.add_widget(self._button(
+                            "Enable LIVE payments · confirm merchant and bank verified",
+                            lambda *_: self._admin_set_billing_activation(True, True)
+                        ))
+                    self.admin_billing_actions.add_widget(self._button(
+                        "Disable customer checkout",
+                        lambda *_: self._admin_set_billing_activation(False, False),
+                        False
+                    ))
                 self._set_status("Payment settings refreshed.")
             self._run_async(self.admin_api.billing_status, complete)
 
