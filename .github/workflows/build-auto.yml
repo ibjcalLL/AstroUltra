@@ -7,10 +7,13 @@ on:
     branches:
       - main
       - master
+      - feature/stage-15-native-wellness-alarms
     paths:
       - "astrotrinity.py"
       - "buildozer.spec"
       - ".github/workflows/build-auto.yml"
+      - "android/**"
+      - "android_alarm.py"
 
 permissions:
   contents: read
