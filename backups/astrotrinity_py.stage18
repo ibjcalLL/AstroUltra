@@ -1142,6 +1142,9 @@ def run_android():
 
         def _folk_cloud_loaded(self, result, error, signature):
             self.folk_cloud_loading = False
+            if signature != self._folk_cloud_signature_for_view():
+                self._folk_explorer_render()
+                return
             if error:
                 self._set_status("Cloud catalogue unavailable. Showing the offline starter stories.")
                 return
