@@ -159,6 +159,65 @@ class BillingTests(unittest.TestCase):
             billing.require_customer_entitlement(self.customer_id)
         self.assertEqual(raised.exception.status_code, 403)
 
+    def _checkout_launch(self):
+        self._insert_order()
+        with billing._db() as db:
+            row = db.execute(
+                "SELECT * FROM billing_orders WHERE provider_order_id = ?",
+                ("order_test_123",)
+            ).fetchone()
+        response = billing._checkout_response(row)
+        return response
+
+    def test_hosted_checkout_page_is_short_lived_and_does_not_expose_secret(self):
+        checkout = self._checkout_launch()
+        router = billing.create_billing_router(
+            lambda authorization: (None, {"customer_id": self.customer_id})
+        )
+        page = next(
+            route.endpoint for route in router.routes
+            if getattr(route, "path", "") == "/billing/checkout-session/{token}"
+        )
+        response = page(checkout["checkout_token"])
+        self.assertIn("checkout.razorpay.com/v1/checkout.js", response.body.decode("utf-8"))
+        self.assertIn("order_test_123", response.body.decode("utf-8"))
+        self.assertNotIn("test-razorpay-secret", response.body.decode("utf-8"))
+        self.assertGreater(checkout["checkout_expires_at"], int(time.time()))
+
+    def test_checkout_session_rejects_invalid_token(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as raised:
+            billing._checkout_session("!" * 40)
+        self.assertIn(raised.exception.status_code, (404, 410))
+
+    def test_hosted_checkout_verifies_captured_payment_and_grants_access(self):
+        checkout = self._checkout_launch()
+        signature = hmac.new(
+            b"test-razorpay-secret",
+            b"order_test_123|pay_test_456",
+            hashlib.sha256
+        ).hexdigest()
+        request = billing.CheckoutSessionVerifyRequest(
+            razorpay_payment_id="pay_test_456",
+            razorpay_signature=signature
+        )
+        with patch.object(billing, "_verify_provider_payment", return_value={
+            "order_id": "order_test_123",
+            "status": "captured",
+            "amount": 19900,
+            "currency": "INR",
+            "id": "pay_test_456",
+        }):
+            result = billing._verify_checkout_session(checkout["checkout_token"], request)
+        self.assertEqual(result["status"], "paid")
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
+        with billing._db() as db:
+            consumed = db.execute(
+                "SELECT consumed FROM billing_checkout_sessions WHERE token_hash = ?",
+                (hashlib.sha256(checkout["checkout_token"].encode("utf-8")).hexdigest(),)
+            ).fetchone()["consumed"]
+        self.assertEqual(consumed, 1)
+
     def _webhook_endpoint(self):
         router = billing.create_billing_router(lambda authorization: (None, {"customer_id": self.customer_id}))
         return next(
