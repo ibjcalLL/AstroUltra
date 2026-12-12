@@ -76,3 +76,26 @@ class AdminAPI(CustomerAPI):
             authenticated=True,
             method="POST"
         )
+
+    def destini_pending(self, status="pending", limit=50):
+        return self.request(
+            "/admin/destini/pending?status=" + quote(status, safe="")
+            + "&limit=" + str(max(1, min(int(limit), 100))),
+            authenticated=True
+        )
+
+    def review_destini_question(self, pending_id, decision, questions=None, answers=None, category="Community reviewed", note=""):
+        return self.request(
+            "/admin/destini/pending/" + str(int(pending_id)) + "/review",
+            {
+                "decision": decision,
+                "questions": questions or {},
+                "answers": answers or {},
+                "category": category,
+                "note": note
+            },
+            authenticated=True
+        )
+
+    def destini_knowledge(self):
+        return self.request("/admin/destini/knowledge", authenticated=True)
