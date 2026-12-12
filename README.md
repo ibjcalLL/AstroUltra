@@ -71,3 +71,18 @@ Destini Designer is the in-app astrology FAQ assistant with English, Bengali and
 Questions the assistant cannot confidently answer are stored in a local review queue. An authenticated administrator can open **Destini Designer · FAQ training**, review a pending question, provide question and answer text in all three languages, and approve it into the local custom FAQ library. Pending questions are not automatically treated as facts. The current training library is device-local and is not yet synchronized across user devices or a hosted backend.
 
 Astrology responses are traditional interpretations for reflection, not guaranteed predictions. The bot does not provide medical diagnosis, legal advice, or financial recommendations. See docs/DESTINI_DESIGNER.md.
+
+
+## Stage 12: Cloud Destini Designer and Yantra/Mantra remedy navigation
+
+Signed-in customers can use Destini Designer's server-side conversational AI through `POST /destini/chat`. Conversation history is stored centrally per customer account and can be restored on another device after sign-in. The approved FAQ knowledge base is seeded from the 200 multilingual entries and is shared across all app clients connected to the same backend database.
+
+Configure the AI provider only on the backend:
+- `DESTINI_LLM_API_KEY`: provider API key (secret; never commit or put in the app).
+- `DESTINI_LLM_MODEL`: provider model identifier.
+- `DESTINI_LLM_BASE_URL`: optional HTTPS OpenAI-compatible chat-completions endpoint; defaults to the OpenAI API endpoint.
+- `DESTINI_DB_PATH`: optional path for the shared Destini SQLite database; defaults to `ASTRO_DATA_DIR/destini_cloud.db`.
+
+Until the provider key and model are configured, cloud chat returns a clear service-unavailable response. Guest mode continues to use the built-in local FAQ. The administrator can review the shared unanswered-question queue under Admin Dashboard → Destini Designer · FAQ training, approve a multilingual FAQ or reject the submission. Only approved entries are added to shared knowledge. Per-customer chat history can be deleted, and account deletion purges that customer's Destini conversations and pending questions. Deploy the API and shared database on persistent protected storage; do not use per-instance ephemeral storage if customers need cross-device synchronization.
+
+The app now keeps **Yantra Remedy** and **Mantra Remedy** shortcuts in distinct colors in the global header and footer on every screen. These pages describe traditional practices without promising guaranteed outcomes or replacing professional care.
