@@ -16,10 +16,9 @@ Backend setup:
 
 Security:
 - Never hardcode passwords, OTPs, API keys or provider credentials.
-- Admin login requires the registered Admin username followed by email OTP only.
-- Password is optional and is not required or checked for Admin login.
-- Mobile verification is not part of the Admin login flow.
-- A session is issued only after email OTP verification.
+- Admin identity is fixed in server configuration and never displayed or sent by the app.
+- Admin login requires the configured Argon2id password followed by email OTP.
+- A session is issued only after successful email OTP verification.
 
 Compatibility:
 - The Kivy interface can run on Android and desktop hosts when Kivy is installed.
