@@ -194,11 +194,11 @@ class BillingTests(unittest.TestCase):
         checkout = self._checkout_launch()
         signature = hmac.new(
             b"test-razorpay-secret",
-            b"order_test_123|pay_test_456",
+            b"order_test_123|pay_test456",
             hashlib.sha256
         ).hexdigest()
         request = billing.CheckoutSessionVerifyRequest(
-            razorpay_payment_id="pay_test_456",
+            razorpay_payment_id="pay_test456",
             razorpay_signature=signature
         )
         with patch.object(billing, "_verify_provider_payment", return_value={
@@ -206,7 +206,7 @@ class BillingTests(unittest.TestCase):
             "status": "captured",
             "amount": 19900,
             "currency": "INR",
-            "id": "pay_test_456",
+            "id": "pay_test456",
         }):
             result = billing._verify_checkout_session(checkout["checkout_token"], request)
         self.assertEqual(result["status"], "paid")
