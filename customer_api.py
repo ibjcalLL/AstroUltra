@@ -53,6 +53,11 @@ class CustomerAPI:
         )
         try:
             with urlopen(request, timeout=self.timeout) as response:
+                final_url = urlsplit(response.geturl())
+                original_url = urlsplit(self.base_url)
+                if (final_url.scheme != original_url.scheme
+                        or final_url.netloc != original_url.netloc):
+                    raise CustomerAPIError("The API redirected to an untrusted address.")
                 raw = response.read(1024 * 1024)
                 result = json.loads(raw.decode("utf-8")) if raw else {}
                 return result if isinstance(result, dict) else {}
