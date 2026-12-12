@@ -18,6 +18,16 @@ class AdminAPI(CustomerAPI):
             authenticated=True
         )
 
+    def set_billing_activation(self, enabled, confirm_merchant_verified=False):
+        return self.request(
+            "/admin/billing/razorpay/activation",
+            {
+                "enabled": bool(enabled),
+                "confirm_merchant_verified": bool(confirm_merchant_verified),
+            },
+            authenticated=True
+        )
+
     def logout(self):
         if not self.token:
             return {"status": "logged_out"}
