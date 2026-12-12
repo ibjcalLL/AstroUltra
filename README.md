@@ -52,3 +52,8 @@ A Razorpay-backed one-time premium access flow is available as a backend foundat
 The super-admin API exposes `GET /admin/billing/razorpay` and `POST /admin/billing/razorpay/activation`. The activation switch is off by default, and customer checkout is blocked until an administrator enables it after configuration checks pass. The admin status response reports whether the Key ID, API secret, webhook secret and plan prices are configured; it never returns secret values.
 
 Razorpay credentials remain backend runtime secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and must not be entered into the mobile app or committed to Git. Test/live mode is inferred from the Key ID prefix. Enabling live payments requires an explicit admin confirmation that Razorpay has approved the merchant and verified the settlement bank account. AstroUltra does not collect or store bank-account numbers, IFSC codes, internet-banking credentials, OTPs or payment-card data. The bank account is managed only in the Razorpay merchant dashboard.
+
+
+## Stage 9: in-app Razorpay payment controls
+
+The authenticated Admin Dashboard now includes a payment settings screen. It can refresh gateway readiness, enable test checkout, explicitly attest merchant and settlement-bank verification before enabling live checkout, and disable customer checkout. The UI displays only configuration-presence flags and plan readiness; it never displays provider secrets or bank details. The server remains authoritative and rejects activation when required configuration is missing. This is a control surface, not a substitute for Razorpay merchant onboarding or live payment testing.
