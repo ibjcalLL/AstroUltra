@@ -306,7 +306,7 @@ def _checkout_response(row):
 
 
 class CheckoutSessionVerifyRequest(BaseModel):
-    razorpay_payment_id: str = Field(min_length=10, max_length=100)
+    razorpay_payment_id: str = Field(min_length=10, max_length=100, pattern=r"^pay_[A-Za-z0-9]+$")
     razorpay_signature: str = Field(min_length=32, max_length=128)
 
 
