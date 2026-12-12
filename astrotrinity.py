@@ -910,6 +910,9 @@ def run_android():
                 self.page.add_widget(self._button(
                     "Chat with Destini Designer", lambda *_: self.show_page("destini")
                 ))
+                self.page.add_widget(self._button(
+                    "Explore your Curiosity", lambda *_: self.show_page("folk_explorer"), False
+                ))
                 self.page.add_widget(self._label(
                     "Account security: customer passwords and verification are handled by the secure API. "
                     "Your sign-in token stays in memory for this app session.",
@@ -931,6 +934,8 @@ def run_android():
                 self._dashboard_page()
             elif name == "profile":
                 self._profile_page()
+            elif name == "folk_explorer":
+                self._folk_explorer_page()
             elif name == "wellness_dashboard":
                 self._wellness_dashboard_page()
             elif name == "wellness_reminder":
@@ -1057,6 +1062,115 @@ def run_android():
                 self.show_page("login")
             self._run_async(lambda: api.verify_email(self.challenge_id, code), complete)
 
+        def _folk_explorer_page(self):
+            self.folk_selected_genre = getattr(self, "folk_selected_genre", None)
+            self.folk_page_number = getattr(self, "folk_page_number", 1)
+            self._folk_explorer_render()
+
+        def _folk_select_genre(self, genre):
+            self.folk_selected_genre = genre
+            self.folk_page_number = 1
+            self._folk_explorer_render()
+
+        def _folk_change_page(self, delta):
+            from folk_myths import list_stories
+            result = list_stories(
+                self.folk_selected_genre, self.folk_page_number, page_size=5
+            )
+            self.folk_page_number = max(1, min(
+                result["pages"], self.folk_page_number + delta
+            ))
+            self._folk_explorer_render()
+
+        def _folk_explorer_render(self):
+            from kivy.uix.boxlayout import BoxLayout
+            from folk_myths import genres, list_stories
+
+            self.page.clear_widgets()
+            self._add_title(
+                "Explore your Curiosity",
+                "Indian Folk and Regional Myths and Beliefs"
+            )
+            self.page.add_widget(self._label(
+                "Discover regional stories, sacred traditions, legendary heroes and local beliefs. "
+                "Every entry has a brief introduction; traditions may differ between communities.",
+                dp(76), "13sp"
+            ))
+
+            self.page.add_widget(self._label("Browse by genre", dp(32), "16sp", self.PURPLE))
+            choices = [("All genres", None)] + [(name, name) for name in genres()]
+            for offset in range(0, len(choices), 2):
+                category_row = BoxLayout(
+                    orientation="horizontal", size_hint_y=None,
+                    height=dp(44), spacing=dp(6)
+                )
+                for caption, selected in choices[offset:offset + 2]:
+                    button = self._button(
+                        caption,
+                        lambda *_args, value=selected: self._folk_select_genre(value),
+                        primary=(self.folk_selected_genre == selected)
+                    )
+                    button.height = dp(44)
+                    category_row.add_widget(button)
+                self.page.add_widget(category_row)
+
+            result = list_stories(
+                self.folk_selected_genre, self.folk_page_number, page_size=5
+            )
+            self.folk_page_number = result["page"]
+            self.page.add_widget(self._label(
+                "{} · {} stories · Page {} of {}".format(
+                    result["genre"], result["total"], result["page"], result["pages"]
+                ),
+                dp(34), "13sp", self.PURPLE
+            ))
+            for index, story in enumerate(result["stories"], start=1):
+                self.page.add_widget(self._label(
+                    "[b]{}. {}[/b]".format(
+                        (result["page"] - 1) * 5 + index, story["title"]
+                    ),
+                    dp(38), "15sp", self.NAVY, True
+                ))
+                self.page.add_widget(self._label(
+                    "{} · {}".format(story["region"], story["genre"]),
+                    dp(28), "11sp", self.PURPLE
+                ))
+                self.page.add_widget(self._label(
+                    story["description"], dp(68), "13sp"
+                ))
+
+            pager = BoxLayout(
+                orientation="horizontal", size_hint_y=None,
+                height=dp(48), spacing=dp(8)
+            )
+            previous = self._button(
+                "Previous", lambda *_: self._folk_change_page(-1), False
+            )
+            previous.disabled = result["page"] <= 1
+            pager.add_widget(previous)
+            pager.add_widget(self._label(
+                "{}/{}".format(result["page"], result["pages"]),
+                dp(42), "14sp", self.NAVY
+            ))
+            following = self._button(
+                "Next", lambda *_: self._folk_change_page(1)
+            )
+            following.disabled = result["page"] >= result["pages"]
+            pager.add_widget(following)
+            self.page.add_widget(pager)
+            self.page.add_widget(self._label(
+                "Folklore is presented as cultural storytelling and living tradition, "
+                "not as verified history or a claim that supernatural events are factual.",
+                dp(68), "11sp"
+            ))
+            self.page.add_widget(self._button(
+                "Back to account dashboard" if self.api and self.api.token else "Back to Home",
+                lambda *_: self.show_page(
+                    "dashboard" if self.api and self.api.token else "home"
+                ),
+                False
+            ))
+
         def _dashboard_page(self):
             self._add_title("Your dashboard", "A calm space for your personal journey.")
             self.page.add_widget(self._label(
@@ -1065,6 +1179,9 @@ def run_android():
             ))
             self.page.add_widget(self._button("My profile", lambda *_: self.show_page("profile")))
             self.page.add_widget(self._button("Wellness & Meditation", lambda *_: self.show_page("wellness_dashboard")))
+            self.page.add_widget(self._button(
+                "Explore your Curiosity", lambda *_: self.show_page("folk_explorer")
+            ))
             self.page.add_widget(self._button("Free numerology tools", lambda *_: self.show_page("guest"), False))
             self.page.add_widget(self._label(
                 "Your account is connected. Personal reports, saved readings, astrology modules, "
