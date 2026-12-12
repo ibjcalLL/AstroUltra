@@ -173,3 +173,11 @@ class CustomerAPI:
             "/destini/conversations/" + quote(str(conversation_id), safe=""),
             authenticated=True
         )
+
+    def delete_destini_conversation(self, conversation_id):
+        from urllib.parse import quote
+        return self.request(
+            "/destini/conversations/" + quote(str(conversation_id), safe=""),
+            authenticated=True,
+            method="DELETE"
+        )
