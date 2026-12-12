@@ -84,7 +84,7 @@ class ReminderCreate(BaseModel):
 
     @validator("local_time")
     def valid_time(cls, value):
-        if not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", value):
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
             raise ValueError("Time must use 24-hour HH:MM format.")
         return value
 
@@ -118,7 +118,7 @@ class ConsultationCreate(BaseModel):
 
     @validator("preferred_time")
     def valid_time(cls, value):
-        if not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", value):
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
             raise ValueError("Time must use 24-hour HH:MM format.")
         return value
 
