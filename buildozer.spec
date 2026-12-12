@@ -12,4 +12,4 @@ requirements = python3,kivy,plyer,pyjnius
 android.permissions = INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, SCHEDULE_EXACT_ALARM
 
 android.add_src = android/src/main/java
-android.extra_manifest_xml = android/extra_manifest.xml
+android.extra_manifest_application_arguments = android/extra_manifest.xml
