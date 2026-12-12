@@ -475,6 +475,10 @@ def run_server():
         redoc_url=None
     )
 
+    # Customer accounts are isolated from the administrator authentication flow.
+    from customer_auth import create_customer_router
+    app.include_router(create_customer_router())
+
     class LoginRequest(BaseModel):
         # Admin access requires the configured username, Argon2id password,
         # and a one-time code sent to the fixed administrator email address.
