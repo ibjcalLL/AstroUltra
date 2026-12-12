@@ -306,7 +306,7 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
         "ascendant_sign": _sign(tropical_asc)["sign"],
         "sect": "day" if _norm(positions["Sun"]["longitude"] - tropical_asc) >= 180 else "night",
         "planetary_signs_and_houses": {n: {**_sign(v["longitude"]),
-                                           "house": _planet_house(v["longitude"], tropical_asc)}
+                                           "house": _house_from_cusps(v["longitude"], tropical_cusps)}
                                        for n, v in positions.items()},
         "house_rulers": {str(i+1): SIGN_RULERS[(_sign(tropical_asc)["index"] + i) % 12]
                          for i in range(12)},
