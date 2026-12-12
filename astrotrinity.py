@@ -496,8 +496,9 @@ def run_server():
     )
     app.include_router(create_destini_customer_router(_validate_customer_session))
     app.include_router(create_destini_admin_router(validate_admin_session))
-    from wellness import create_wellness_router
+    from wellness import create_wellness_router, create_wellness_admin_router
     app.include_router(create_wellness_router(_validate_customer_session))
+    app.include_router(create_wellness_admin_router(validate_admin_session))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
@@ -947,6 +948,8 @@ def run_android():
                 self._admin_dashboard_page()
             elif name == "admin_billing":
                 self._admin_billing_page()
+            elif name == "admin_wellness":
+                self._admin_wellness_page()
             elif name == "admin_customers":
                 self._admin_customers_page()
             elif name == "admin_customer_detail":
@@ -1072,6 +1075,69 @@ def run_android():
             self.page.add_widget(self._button("Delete my account", lambda *_: self.show_page("delete"), False))
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
 
+
+
+        def _admin_wellness_page(self):
+            self._add_title("Wellness consultation requests", "Review customer requests and confirm or decline availability.")
+            self.admin_wellness_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(8)
+            )
+            self.admin_wellness_results.bind(
+                minimum_height=self.admin_wellness_results.setter("height")
+            )
+            self.page.add_widget(self.admin_wellness_results)
+            self.page.add_widget(self._button("Refresh requests", self._admin_wellness_load, False))
+            self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
+            self._admin_wellness_load()
+
+        def _admin_wellness_load(self, *_):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                return
+            self._run_async(self.admin_api.wellness_consultations, self._admin_wellness_loaded)
+
+        def _admin_wellness_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.admin_wellness_results.clear_widgets()
+            for item in result.get("consultations", []):
+                self.admin_wellness_results.add_widget(self._label(
+                    "{} · {} {} ({})\n{}\n{}\nStatus: {}".format(
+                        item.get("topic", "Consultation"),
+                        item.get("preferred_date", ""), item.get("preferred_time", ""),
+                        item.get("timezone", ""), item.get("notes", ""),
+                        "Customer ID " + str(item.get("customer_id", "")),
+                        item.get("status", "requested")
+                    ), dp(100), "13sp"
+                ))
+                if item.get("status") == "requested":
+                    actions = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(48), spacing=dp(8))
+                    actions.add_widget(self._button(
+                        "Confirm", lambda *_args, cid=item["id"]: self._admin_wellness_review(cid, "confirmed")
+                    ))
+                    actions.add_widget(self._button(
+                        "Decline", lambda *_args, cid=item["id"]: self._admin_wellness_review(cid, "declined"), False
+                    ))
+                    self.admin_wellness_results.add_widget(actions)
+            if not result.get("consultations"):
+                self.admin_wellness_results.add_widget(self._label("No consultation requests awaiting review.", dp(50), "13sp"))
+
+        def _admin_wellness_review(self, consultation_id, status):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                return
+            self._run_async(
+                lambda: self.admin_api.review_wellness_consultation(consultation_id, status),
+                lambda result, error: self._admin_wellness_action_done(result, error)
+            )
+
+        def _admin_wellness_action_done(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self._set_status("Consultation request " + result.get("status", "updated") + ".")
+            self._admin_wellness_load()
 
         def _wellness_dashboard_page(self):
             self._add_title("Wellness & Meditation", "Build a calmer routine with reminders you control.")
@@ -1496,6 +1562,7 @@ def run_android():
             ))
             self.page.add_widget(self._button("Destini Designer · FAQ training", lambda *_: self.show_page("admin_bot_training")))
             self.page.add_widget(self._button("Customer management", lambda *_: self.show_page("admin_customers")))
+            self.page.add_widget(self._button("Yoga & Meditation consultations", lambda *_: self.show_page("admin_wellness")))
             self.page.add_widget(self._button("Payment settings · Razorpay", lambda *_: self.show_page("admin_billing")))
             self.page.add_widget(self._button("Refresh payment status", self._admin_billing_status, False))
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
