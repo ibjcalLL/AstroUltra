@@ -64,3 +64,6 @@ Feature work is maintained on draft pull requests and is not automatically merge
 ## Premium product experience
 
 Stage 22 introduces a cosmic-luxury visual system, persistent five-destination navigation, customer discovery and personal dashboards, and a grouped administrator command centre. See [Product Experience](docs/PRODUCT_EXPERIENCE.md) for the design system, conversion principles and remaining release gates.
+
+
+Stage 23 adds a customer Premium destination with server-priced plan discovery, active entitlement display and secure order creation. In-app hosted checkout and payment callback verification are still release gates; an order is never treated as a paid transaction.
