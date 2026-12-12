@@ -510,6 +510,8 @@ def run_server():
     from wellness import create_wellness_router, create_wellness_admin_router
     app.include_router(create_wellness_router(_validate_customer_session))
     app.include_router(create_wellness_admin_router(validate_admin_session))
+    from comparative_api import create_comparative_router
+    app.include_router(create_comparative_router(_validate_customer_session))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
@@ -659,7 +661,7 @@ def run_server():
                 "wellness_consultations": "available",
                 "yoga_meditation_reminders": "available",
                 "yantra_mantra_remedies": "available",
-                "vedic_birth_chart_calculation": "not_implemented"
+                "comparative_astrology_kp_numerology_palmistry": "available"
             }
         }
 
@@ -931,6 +933,10 @@ def run_android():
                 self.page.add_widget(self._button(
                     "Explore your Curiosity", lambda *_: self.show_page("folk_explorer"), False
                 ))
+                self.page.add_widget(self._button(
+                    "All-in-One Comparative Predictions",
+                    lambda *_: self.show_page("comparative_prediction" if self.api and self.api.token else "login")
+                ))
                 self.page.add_widget(self._label(
                     "Account security: customer passwords and verification are handled by the secure API. "
                     "Your sign-in token stays in memory for this app session.",
@@ -954,6 +960,8 @@ def run_android():
                 self._profile_page()
             elif name == "folk_explorer":
                 self._folk_explorer_page()
+            elif name == "comparative_prediction":
+                self._comparative_prediction_page()
             elif name == "wellness_dashboard":
                 self._wellness_dashboard_page()
             elif name == "wellness_reminder":
@@ -1197,6 +1205,10 @@ def run_android():
             ))
             self.page.add_widget(self._button("My profile", lambda *_: self.show_page("profile")))
             self.page.add_widget(self._button("Wellness & Meditation", lambda *_: self.show_page("wellness_dashboard")))
+            self.page.add_widget(self._button(
+                "All-in-One Comparative Predictions",
+                lambda *_: self.show_page("comparative_prediction")
+            ))
             self.page.add_widget(self._button(
                 "Explore your Curiosity", lambda *_: self.show_page("folk_explorer")
             ))
