@@ -189,6 +189,18 @@ def _call_llm(messages):
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError, json.JSONDecodeError):
         raise HTTPException(status_code=502, detail="Destini could not reach its conversation provider. Please try again.")
 
+def purge_customer_data(customer_id):
+    """Remove a customer's cloud chats, pending prompts and rate-limit rows."""
+    path = _db_path()
+    if not path.exists():
+        return
+    with _db() as db:
+        db.execute("DELETE FROM destini_messages WHERE customer_id=?", (int(customer_id),))
+        db.execute("DELETE FROM destini_conversations WHERE customer_id=?", (int(customer_id),))
+        db.execute("DELETE FROM destini_pending WHERE customer_id=?", (int(customer_id),))
+        db.execute("DELETE FROM destini_rate_limits WHERE customer_id=?", (int(customer_id),))
+
+
 def create_destini_customer_router(validate_customer_session):
     init_destini_cloud_db()
     router = APIRouter(prefix="/destini", tags=["destini-designer"])
