@@ -876,6 +876,12 @@ def run_android():
                 self._register_page()
             elif name == "verify":
                 self._verify_page()
+            elif name == "forgot":
+                self._forgot_page()
+            elif name == "reset":
+                self._reset_page()
+            elif name == "delete":
+                self._delete_page()
             elif name == "dashboard":
                 self._dashboard_page()
             elif name == "profile":
@@ -893,6 +899,7 @@ def run_android():
             for widget in (self.api_base, self.email_input, self.password_input):
                 self.page.add_widget(widget)
             self.page.add_widget(self._button("Sign in securely", self._do_login))
+            self.page.add_widget(self._button("Forgot password?", lambda *_: self.show_page("forgot"), False))
             self.page.add_widget(self._label("New here? Use Register to create an account.", dp(42), "13sp"))
 
         def _do_login(self, *_):
@@ -988,7 +995,93 @@ def run_android():
                 "and subscription features will be introduced in later stages.",
                 dp(105), "13sp"
             ))
+            self.page.add_widget(self._button("Delete my account", lambda *_: self.show_page("delete"), False))
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
+
+        def _forgot_page(self):
+            self._add_title("Reset your password", "We will send a recovery code if an eligible account exists.")
+            self.api_base = self._input("Secure API address (https://api.example.com)")
+            from os import getenv
+            self.api_base.text = getenv("ASTRO_API_BASE_URL", "")
+            self.recovery_email = self._input("Account email address")
+            for widget in (self.api_base, self.recovery_email):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Send recovery code", self._do_forgot))
+            self.page.add_widget(self._button("Back to sign in", lambda *_: self.show_page("login"), False))
+
+        def _do_forgot(self, *_):
+            try:
+                api = self._api_from_field(self.api_base)
+            except Exception as exc:
+                self._set_status(str(exc))
+                return
+            email = self.recovery_email.text.strip()
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.recovery_challenge_id = result.get("challenge_id", "")
+                self.customer_email = email
+                self.show_page("reset")
+                self._set_status("If the account exists, a recovery code has been sent.")
+            self._run_async(lambda: api.forgot_password(email), complete)
+
+        def _reset_page(self):
+            self._add_title("Choose a new password", "Enter the recovery code sent to " + (self.customer_email or "your email") + ".")
+            self.recovery_code = self._input("Six-digit recovery code")
+            self.new_password = self._input("New password (at least 12 characters)", password=True)
+            self.confirm_new_password = self._input("Confirm new password", password=True)
+            for widget in (self.recovery_code, self.new_password, self.confirm_new_password):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Update password", self._do_reset))
+            self.page.add_widget(self._button("Back to sign in", lambda *_: self.show_page("login"), False))
+
+        def _do_reset(self, *_):
+            if self.new_password.text != self.confirm_new_password.text:
+                self._set_status("Passwords do not match.")
+                return
+            if len(self.new_password.text) < 12:
+                self._set_status("Password must contain at least 12 characters.")
+                return
+            api = self.api
+            challenge = getattr(self, "recovery_challenge_id", "")
+            code, password = self.recovery_code.text.strip(), self.new_password.text
+            if not api or not challenge:
+                self._set_status("Please request a new recovery code.")
+                return
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self._set_status("Password updated. Please sign in with your new password.")
+                self.show_page("login")
+            self._run_async(lambda: api.reset_password(challenge, code, password), complete)
+
+        def _delete_page(self):
+            self._add_title("Delete account", "This permanently deletes your account and signs out all devices. This action cannot be undone.")
+            self.page.add_widget(self._label("To confirm, enter your current password. Your account will only be deleted after you press the confirmation button.", dp(82), "13sp"))
+            self.delete_password = self._input("Current password", password=True)
+            self.page.add_widget(self.delete_password)
+            self.page.add_widget(self._button("Permanently delete my account", self._do_delete))
+            self.page.add_widget(self._button("Cancel", lambda *_: self.show_page("dashboard"), False))
+
+        def _do_delete(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Please sign in again before deleting your account.")
+                return
+            password = self.delete_password.text
+            if not password:
+                self._set_status("Enter your current password to confirm.")
+                return
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.api = None
+                self.customer_email = ""
+                self.show_page("home")
+                self._set_status("Your account has been deleted.")
+            self._run_async(lambda: self.api.delete_account(password), complete)
 
         def _profile_page(self):
             self._add_title("My profile", "Manage your basic account preferences.")
