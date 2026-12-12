@@ -351,7 +351,7 @@ h1{color:#f5d77b}button{background:#f5d77b;color:#171b38;border:0;border-radius:
 <p id="status">Your payment is processed by Razorpay. AstroUltra never receives or stores your card or UPI PIN.</p>
 <button id="pay">Continue to secure payment</button>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script nonce="""" + html.escape(nonce) + """>
+<script nonce="NONCE_PLACEHOLDER">
 const options={key:""" + key_json + """,order_id:""" + order_json + """,amount:""" + amount_json + """,currency:""" + currency_json + """,name:""" + name_json + """,description:""" + description_json + """,
 handler:async function(response){
  document.getElementById("status").textContent="Verifying payment securely…";
@@ -366,7 +366,7 @@ handler:async function(response){
 },
 modal:{ondismiss:function(){document.getElementById("status").textContent="Checkout closed. No premium access is granted until payment is verified.";}}};
 document.getElementById("pay").addEventListener("click",function(){const checkout=new Razorpay(options);checkout.open();});
-</script></main></body></html>"""
+</script></main></body></html>""".replace("NONCE_PLACEHOLDER", html.escape(nonce))
 
 
 def _verify_checkout_session(token, data):
