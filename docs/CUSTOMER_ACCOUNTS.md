@@ -108,3 +108,33 @@ The customer app now exposes:
 The `DELETE /customer/auth/account` endpoint requires a valid customer bearer session and current password. It deletes the customer record, email challenges, sessions, and email-keyed login-limit record. Related admin audit rows are retained without the customer foreign key and marked as an account deletion, avoiding direct account linkage. The deletion action cannot be undone. This is not a substitute for defining a legally compliant retention schedule for backups, logs, billing records, and statutory records.
 
 Password reset revokes all active sessions. Account deletion is intentionally explicit and requires both an authenticated session and password confirmation. Deployments should still add IP/device rate limiting, abuse monitoring, and a clear privacy/retention policy before production.
+
+
+## Stage 6: paid-access and checkout foundation
+
+The billing API introduces a Razorpay-backed, one-time premium access purchase flow. It is not automatic recurring billing.
+
+### Endpoints
+
+- `GET /billing/plans`: returns the configured plan catalogue and INR prices in paise.
+- `POST /billing/checkout`: authenticated customer creates a provider order. The server determines the amount from environment configuration; the client cannot submit a price.
+- `POST /billing/verify`: authenticated customer submits the internal order reference and Razorpay Checkout response. The server checks the signature against the provider order ID stored in its own database, then fetches the payment from Razorpay and requires the matching order, amount, currency, and `captured` status.
+- `GET /billing/entitlements`: returns currently active premium feature entitlements.
+- `POST /billing/webhooks/razorpay`: validates the HMAC signature against the exact raw request body and deduplicates by `x-razorpay-event-id`. Captured payments activate access. Fully processed refunds revoke access; partial refunds are marked for manual review.
+
+### Configuration
+
+Set these secrets in the backend runtime, never in the mobile app or repository:
+- `RAZORPAY_KEY_ID`
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+
+Set merchant-approved prices as integer paise:
+- `ASTRO_PLAN_MONTHLY_PRICE_PAISE`
+- `ASTRO_PLAN_ANNUAL_PRICE_PAISE`
+
+Plans remain unavailable until their price is configured. Use Razorpay test credentials and a test webhook secret in staging. Configure Razorpay to capture payments automatically; the verification endpoint intentionally grants no access to an authorised-but-uncaptured payment.
+
+### Important scope and production gates
+
+The monthly and annual products are fixed-duration access passes (30 and 365 days) in this stage. They do not auto-renew and must not be marketed as recurring subscriptions. Refunds, tax invoices, GST handling, chargeback/dispute workflows, subscription cancellation, recurring mandates, dunning, and provider reconciliation jobs are not yet implemented. Partial refunds require manual review. Configure and test webhook delivery on a public HTTPS endpoint, add rate limits and operational alerts, and obtain merchant/payment compliance review before accepting live payments. Never store or proxy card numbers, CVV, UPI PINs, or other payment credentials through AstroUltra.
