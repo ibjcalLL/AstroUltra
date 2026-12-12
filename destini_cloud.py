@@ -211,7 +211,7 @@ def purge_customer_data(customer_id):
         db.execute("DELETE FROM destini_rate_limits WHERE customer_id=?", (int(customer_id),))
 
 
-def create_destini_customer_router(validate_customer_session):
+def create_destini_customer_router(validate_customer_session, require_premium=None):
     init_destini_cloud_db()
     router = APIRouter(prefix="/destini", tags=["destini-designer"])
 
@@ -219,6 +219,8 @@ def create_destini_customer_router(validate_customer_session):
     def chat(data: ChatRequest, authorization: str = Header(default="")):
         _, customer = validate_customer_session(authorization)
         customer_id = int(customer["customer_id"])
+        if require_premium is not None:
+            require_premium(customer_id)
         message = data.message.strip()
         if not message:
             raise HTTPException(status_code=422, detail="Enter a question.")
