@@ -556,25 +556,53 @@ def _themes(astrology, kp, numerology, palmistry):
                                          key=lambda item: (-len(item[1]), item[0]))]
 
 
-def _time_sensitivity(swe, jd, latitude, longitude, base_positions, tropical_asc, tropical_cusps):
+def _time_sensitivity(swe, jd, latitude, longitude, base_positions,
+                      tropical_asc, tropical_cusps, lahiri_ayanamsa, kp_ayanamsa):
     # Compare the exact entered second with the immediately following second.
     after = jd + 1.0 / 86400.0
     p_before, p_after = base_positions, _planet_positions(swe, after)
-    _, asc_after, _ = _house_data(swe, after, latitude, longitude, b"P")
+    cusps_after, asc_after, _note = _house_data(swe, after, latitude, longitude, b"P")
+    swe.set_sid_mode(getattr(swe, "SIDM_LAHIRI", 1))
+    lahiri_after = float(swe.get_ayanamsa_ut(after))
+    swe.set_sid_mode(getattr(swe, "SIDM_KRISHNAMURTI", 5))
+    kp_after = float(swe.get_ayanamsa_ut(after))
+    lahiri_asc_before = _norm(tropical_asc - lahiri_ayanamsa)
+    lahiri_asc_after = _norm(asc_after - lahiri_after)
+    kp_asc_before = _norm(tropical_asc - kp_ayanamsa)
+    kp_asc_after = _norm(asc_after - kp_after)
     changes = {}
     for name in ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu"):
         changes[name] = round(_angle_distance(p_before[name]["longitude"], p_after[name]["longitude"]) * 3600, 6)
+    planet_sub_changes = {}
+    for name in ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu", "Ketu"):
+        before_lord = _vimshottari_lords(_norm(p_before[name]["longitude"] - kp_ayanamsa))["sub_lord"]
+        after_lord = _vimshottari_lords(_norm(p_after[name]["longitude"] - kp_after))["sub_lord"]
+        if before_lord != after_lord:
+            planet_sub_changes[name] = {"from": before_lord, "to": after_lord}
+    cusp_sub_changes = []
+    for index, (before_cusp, after_cusp) in enumerate(zip(tropical_cusps[:12], cusps_after[:12]), 1):
+        before_lord = _vimshottari_lords(_norm(before_cusp-kp_ayanamsa))["sub_lord"]
+        after_lord = _vimshottari_lords(_norm(after_cusp-kp_after))["sub_lord"]
+        if before_lord != after_lord:
+            cusp_sub_changes.append({"house": index, "from": before_lord, "to": after_lord})
     return {
         "input_resolution_seconds": 1,
         "comparison_interval_seconds": 1,
         "ascendant_shift_arcseconds_per_second": round(_angle_distance(tropical_asc, asc_after) * 3600, 6),
         "planetary_longitude_shift_arcseconds_per_second": changes,
         "ascendant_sign_changes_across_one_second": _sign(tropical_asc)["sign"] != _sign(asc_after)["sign"],
+        "lahiri_sidereal_ascendant_sign_changes": _sign(lahiri_asc_before)["sign"] != _sign(lahiri_asc_after)["sign"],
+        "kp_ascendant_sub_lord_changes": {
+            "from": _vimshottari_lords(kp_asc_before)["sub_lord"],
+            "to": _vimshottari_lords(kp_asc_after)["sub_lord"],
+        },
         "planet_sign_changes_across_one_second": {
             name: _sign(p_before[name]["longitude"])["sign"] != _sign(p_after[name]["longitude"])["sign"]
             for name in ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu")
         },
-        "interpretation": "This compares the chart at the entered second with the chart one second later. It measures computational sensitivity, not the timing or accuracy of future events.",
+        "planetary_kp_sub_lord_changes": planet_sub_changes,
+        "kp_cuspal_sub_lord_changes": cusp_sub_changes,
+        "interpretation": "This compares the chart at the entered second with the next second, including sidereal ascendant and KP sub-lord boundaries. It measures calculation sensitivity, not the timing or accuracy of future events.",
     }
 
 def comparative_reading(payload):
@@ -601,7 +629,8 @@ def comparative_reading(payload):
         kp = _kp_analysis(swe, jd, context["kp_positions"], context["kp_asc"],
                           context["western_cusps"], context["kp"], local.weekday())
         sensitivity = _time_sensitivity(swe, jd, latitude, longitude, positions,
-                                         tropical_asc, tropical_cusps)
+                                         tropical_asc, tropical_cusps,
+                                         context["lahiri"], context["kp"])
     numerology = _numerology(full_name, birth_date)
     palmistry = _palmistry(payload.get("palmistry", {}))
     return {
