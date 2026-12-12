@@ -1295,6 +1295,10 @@ def run_android():
             if self.api and self.api.token:
                 self.page.add_widget(self._button("My synchronized conversations", self._destini_load_chats, False))
             self.page.add_widget(self._label(
+                "Cloud chat privacy: signed-in conversations are saved to your account and sent to the configured AI provider to generate replies. Do not share passwords, OTPs, bank details or other sensitive information.",
+                dp(72), "11sp", (0.45, 0.25, 0.32, 1)
+            ))
+            self.page.add_widget(self._label(
                 "Astrology is a traditional reflective practice, not guaranteed prediction. Destini does not replace qualified medical, legal or financial advice.",
                 dp(66), "11sp"
             ))
@@ -1366,14 +1370,41 @@ def run_android():
                 minimum_height=self.destini_chats_box.setter("height")
             )
             for item in result.get("items", []):
-                self.destini_chats_box.add_widget(self._button(
+                chat_row = BoxLayout(
+                    orientation="horizontal", size_hint_y=None,
+                    height=dp(48), spacing=dp(5)
+                )
+                chat_row.add_widget(self._button(
                     (item.get("title") or "Destini conversation")[:72],
                     lambda *_args, cid=item["id"]: self._destini_open_chat(cid),
                     False
                 ))
+                delete_button = self._button(
+                    "Delete", lambda *_args, cid=item["id"]: self._destini_delete_chat(cid),
+                    False
+                )
+                delete_button.background_color = (0.62, 0.22, 0.40, 1)
+                chat_row.add_widget(delete_button)
+                self.destini_chats_box.add_widget(chat_row)
             self.page.add_widget(self._label("Your cloud conversations", dp(32), "14sp", self.GOLD))
             self.page.add_widget(self.destini_chats_box)
             self._set_status("Cloud conversations synchronized.")
+
+        def _destini_delete_chat(self, conversation_id):
+            if not self.api or not self.api.token:
+                return
+            self._run_async(
+                lambda: self.api.delete_destini_conversation(conversation_id),
+                self._destini_delete_chat_complete
+            )
+
+        def _destini_delete_chat_complete(self, result, error):
+            if error:
+                self._set_status("Could not delete conversation: " + str(error))
+                return
+            self.destini_conversation_id = ""
+            self._set_status("Conversation deleted from your cloud account.")
+            self._destini_load_chats()
 
         def _destini_open_chat(self, conversation_id):
             self._run_async(
