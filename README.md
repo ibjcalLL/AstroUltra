@@ -95,3 +95,8 @@ Signed-in customers can create personal Yoga, meditation, meditation-music and m
 Customers can save an HTTPS meditation-music link and open it through their selected provider; AstroUltra does not host or redistribute music. Customers can also submit a preferred Yoga or meditation consultation date/time. Requests are stored as pending; the Admin dashboard provides a review queue to confirm or decline availability. Submitting a request is not a confirmed appointment.
 
 Wellness data is stored in the backend database configured by `WELLNESS_DB_PATH` (defaults to `ASTRO_DATA_DIR/wellness.db`) and is purged when the customer deletes their account. Use persistent shared storage for multi-instance deployments.
+
+
+## Stage 15: native Android wellness reminders
+
+Android builds include a native AlarmManager receiver for recurring Yoga, meditation, music and mantra reminders. Schedules are copied from the signed-in customer's wellness dashboard into private app preferences, then handled on-device so the API does not need to be polled at reminder time. The receiver reschedules weekly reminders after delivery and after device boot/time/time-zone changes. Notifications include a 10-minute snooze action. The app requests Android notification permission and provides a route to exact-alarm settings; when exact-alarm access is unavailable Android uses its inexact idle-capable fallback. Android may still defer inexact alarms, and a force-stop prevents delivery until the app is launched again. Real-device testing is required before claiming guaranteed delivery.
