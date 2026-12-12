@@ -1993,13 +1993,37 @@ def run_android():
                 dp(88), "12sp", (1, 1, 1, 1)
             ))
             card.add_widget(self._label(
-                "This is an order, not a completed payment. Payment must be completed in the official Razorpay checkout and verified by the server before premium access is activated. Do not share card, UPI PIN, OTP or banking credentials in this app chat.",
+                "Continue in the official Razorpay checkout. AstroUltra never asks for your card number, UPI PIN or banking OTP. Premium access is activated only after server-side payment verification.",
                 dp(100), "11sp", (0.92, 0.93, 1, 1)
             ))
+            token = result.get("checkout_token")
+            if not token:
+                self._set_status("Secure checkout session was not returned. No payment has been collected.")
+                return
+            self.pending_checkout_url = self.api.base_url + "/billing/checkout-session/" + str(token)
+            card.add_widget(self._button(
+                "Open secure Razorpay checkout", self._open_premium_checkout
+            ))
+            card.add_widget(self._button(
+                "I have completed payment — refresh access", self._refresh_premium, False
+            ))
             self.premium_plan_area.add_widget(card)
-            self._set_status(
-                "Order created. Hosted checkout handoff is not yet available in this app build; no payment has been collected."
-            )
+            self._set_status("Secure checkout session created. Complete payment in Razorpay, then return here and refresh access.")
+        
+        def _open_premium_checkout(self, *_):
+            import webbrowser
+            url = getattr(self, "pending_checkout_url", "")
+            if not url:
+                self._set_status("No active checkout session. Create a new order first.")
+                return
+            try:
+                opened = webbrowser.open(url)
+                self._set_status(
+                    "Checkout opened in your browser. Complete payment there, then return to AstroUltra."
+                    if opened else "Could not open the browser automatically. Use the secure checkout link from the order screen."
+                )
+            except Exception:
+                self._set_status("Could not open the browser. Please retry or use another supported device.")
 
         def _refresh_premium(self, *_):
             if not self.api or not self.api.token:
