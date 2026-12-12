@@ -20,10 +20,13 @@ def normalize_reminders(reminders):
         local_time = str(item.get("local_time", "")).strip()
         timezone = str(item.get("timezone", "Asia/Kolkata")).strip()
         days = item.get("days", [])
-        duration = int(item.get("duration_minutes", 20))
+        try:
+            duration = int(item.get("duration_minutes", 20))
+        except (TypeError, ValueError):
+            continue
         if not reminder_id or kind not in _ALLOWED_KINDS:
             continue
-        if not re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", local_time):
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", local_time):
             continue
         if not timezone or len(timezone) > 80:
             continue
