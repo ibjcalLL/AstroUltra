@@ -70,12 +70,12 @@ def list_stories(genre=None, page=1, page_size=5):
 
 def search_stories(query="", region="", state="", genre=None, page=1, page_size=5):
     """Search the offline starter collection with region/state and genre filters."""
-    result = list_stories(genre=genre, page=1, page_size=100)
+    rows = [item for item in STORIES if not genre or item["genre"] == genre]
     q = str(query or "").strip().casefold()
     region_q = str(region or "").strip().casefold()
     state_q = str(state or "").strip().casefold()
     rows = [
-        item for item in result["stories"]
+        item for item in rows
         if (not q or q in " ".join((item["title"], item["region"], item["description"])).casefold())
         and (not region_q or region_q in item["region"].casefold())
         and (not state_q or state_q in item["region"].casefold())
