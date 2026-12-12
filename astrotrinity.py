@@ -1485,8 +1485,17 @@ def run_android():
             )
             self.page.add_widget(self.destini_cloud_pending_box)
             self.destini_cloud_pending_selected_id = None
+            self.page.add_widget(self._label("Recent moderation audit", dp(32), "14sp", (0.62, 0.22, 0.40, 1)))
+            self.destini_audit_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(4)
+            )
+            self.destini_audit_box.bind(
+                minimum_height=self.destini_audit_box.setter("height")
+            )
+            self.page.add_widget(self.destini_audit_box)
             if self.admin_api and self.admin_api.token:
                 self._admin_load_cloud_destini_pending()
+                self._admin_load_destini_audit()
             self.page.add_widget(self._label("Question in all three languages", dp(34), "14sp", self.GOLD))
             self.destini_train_q_en = self._input("Question · English")
             self.destini_train_q_bn = self._input("প্রশ্ন · বাংলা")
@@ -1516,6 +1525,23 @@ def run_android():
                 lambda: self.admin_api.destini_pending("pending", 50),
                 self._admin_cloud_destini_pending_loaded
             )
+
+        def _admin_load_destini_audit(self):
+            if not self.admin_api or not self.admin_api.token:
+                return
+            self._run_async(self.admin_api.destini_audit, self._admin_destini_audit_loaded)
+
+        def _admin_destini_audit_loaded(self, result, error):
+            if error:
+                self._set_status("Moderation audit unavailable: " + str(error))
+                return
+            self.destini_audit_box.clear_widgets()
+            for item in result.get("items", [])[:10]:
+                self.destini_audit_box.add_widget(self._label(
+                    "#" + str(item["pending_id"]) + " · " + item["decision"].upper()
+                    + " · " + str(item["reviewer"]),
+                    dp(28), "11sp", self.INK
+                ))
 
         def _admin_cloud_destini_pending_loaded(self, result, error):
             if error:
