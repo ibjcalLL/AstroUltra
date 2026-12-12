@@ -273,24 +273,29 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
     annual_jd = _annual_solar_return(swe, positions["Sun"]["longitude"], int(target_year))
     annual_positions = _planet_positions(swe, annual_jd)
     annual_cusps, annual_asc, annual_note = _house_data(swe, annual_jd, latitude, longitude, b"P")
+    annual_asc_sidereal = _norm(annual_asc - lahiri_ayanamsa)
+    annual_positions_sidereal = {n: {**v, "longitude": _norm(v["longitude"] - lahiri_ayanamsa)}
+                                 for n, v in annual_positions.items()}
+    annual_cusps_sidereal = [_norm(c-lahiri_ayanamsa) for c in annual_cusps]
     years_elapsed = max(0, int(target_year) - birth_utc.year)
     muntha = (int(_sign(sidereal_asc)["index"]) + years_elapsed) % 12
     tajika = {
-        "method": "Tajika Varshaphala (annual solar-return chart)",
+        "method": "Tajika Varshaphala (Lahiri sidereal annual solar-return chart)",
         "target_year": int(target_year),
         "solar_return_utc": _julian_to_utc(swe, annual_jd).isoformat(),
-        "annual_ascendant": _sign(annual_asc),
+        "annual_ascendant": _sign(annual_asc_sidereal),
         "muntha_sign": SIGNS[muntha],
-        "annual_sun_house": _house_from_cusps(annual_positions["Sun"]["longitude"], annual_cusps),
+        "annual_sun_house": _house_from_cusps(annual_positions_sidereal["Sun"]["longitude"], annual_cusps_sidereal),
         "house_note": annual_note,
-        "annual_planetary_positions": {n: {**_sign(v["longitude"]), "house": _house_from_cusps(v["longitude"], annual_cusps)} for n, v in annual_positions.items()},\n        "themes": ["annual-cycle", "yearly-focus"],
+        "annual_planetary_positions": {n: {**_sign(v["longitude"]), "house": _house_from_cusps(v["longitude"], annual_cusps_sidereal)} for n, v in annual_positions_sidereal.items()},
+        "themes": ["annual-cycle", "yearly-focus"],
     }
     western = {
         "method": "Western Tropical (Placidus houses)",
         "ascendant": _sign(tropical_asc),
         "houses": western_houses,
         "planetary_positions": {n: {**_sign(v["longitude"]),
-                                    "house": _planet_house(v["longitude"], tropical_asc)}
+                                    "house": _house_from_cusps(v["longitude"], tropical_cusps)}
                                 for n, v in positions.items()},
         "major_aspects": _western_aspects(positions),
         "themes": ["psychological-symbolism", "aspects", "life-areas"],
@@ -311,7 +316,7 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
         "ayanamsa_degrees": round(fagan_ayanamsa, 6),
         "ascendant": _sign(fagan_asc),
         "planetary_positions": {n: {**_sign(v["longitude"]),
-                                    "house": _planet_house(v["longitude"], fagan_asc)}
+                                    "house": _house_from_cusps(v["longitude"], [_norm(c-fagan_ayanamsa) for c in tropical_cusps])}
                                 for n, v in fagan.items()},
         "themes": ["sidereal-comparison", "ayanamsa-sensitivity"],
     }
@@ -331,8 +336,8 @@ def _kp_analysis(swe, jd, kp_positions, kp_asc, tropical_cusps, kp_ayanamsa):
                       **_vimshottari_lords(cusp-kp_ayanamsa)})
     significators = {}
     for name, value in kp_positions.items():
-        house = _planet_house(value["longitude"], kp_asc)
-        sign_index = _sign(value["longitude"])["index"]
+        house = _house_from_cusps(value["longitude"],
+                                  [_norm(c-kp_ayanamsa) for c in tropical_cusps])
         owned = [i+1 for i, ruler in enumerate(SIGN_RULERS)
                  if ruler == name]
         significators[name] = {"occupies_house": house,
@@ -515,7 +520,6 @@ def comparative_reading(payload):
                                          tropical_asc, tropical_cusps)
     numerology = _numerology(full_name, birth_date)
     palmistry = _palmistry(payload.get("palmistry", {}))
-    combined = astrology + numerology + palmistry
     return {
         "engine_version": "1.0.0",
         "calculation_timestamp_utc": datetime.now(timezone.utc).isoformat(),
