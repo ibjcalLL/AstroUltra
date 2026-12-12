@@ -73,15 +73,18 @@ public final class WellnessAlarmScheduler {
     static void cancel(Context context, String id) {
         if (id == null || id.isEmpty()) return;
         try {
-            Intent intent = new Intent(context, WellnessAlarmReceiver.class);
-            intent.setAction(ACTION_FIRE);
-            int flags = PendingIntent.FLAG_NO_CREATE;
-            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent operation = PendingIntent.getBroadcast(context, requestCode(id), intent, flags);
-            if (operation != null) {
-                AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-                if (manager != null) manager.cancel(operation);
-                operation.cancel();
+            AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            for (String action : new String[]{ACTION_FIRE, ACTION_SNOOZE, ACTION_SNOOZE_FIRE}) {
+                Intent intent = new Intent(context, WellnessAlarmReceiver.class);
+                intent.setAction(action);
+                int flags = PendingIntent.FLAG_NO_CREATE;
+                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                int code = requestCode(id) + (ACTION_SNOOZE.equals(action) ? 1 : 0);
+                PendingIntent operation = PendingIntent.getBroadcast(context, code, intent, flags);
+                if (operation != null) {
+                    if (manager != null) manager.cancel(operation);
+                    operation.cancel();
+                }
             }
         } catch (Exception ignored) { }
     }
@@ -91,7 +94,11 @@ public final class WellnessAlarmScheduler {
             String id = item.optString("id", "");
             String zone = item.optString("timezone", "Asia/Kolkata");
             JSONArray days = item.optJSONArray("days");
-            if (id.isEmpty() || days == null || days.length() == 0) return;
+            if (days == null) {
+                String encodedDays = item.optString("days", "[]");
+                days = new JSONArray(encodedDays);
+            }
+            if (id.isEmpty() || days.length() == 0) return;
             TimeZone tz = TimeZone.getTimeZone(zone);
             Calendar now = Calendar.getInstance(tz);
             long current = System.currentTimeMillis();
@@ -137,9 +144,23 @@ public final class WellnessAlarmScheduler {
     static void scheduleSnooze(Context context, JSONObject item) {
         try {
             AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-            if (manager != null) manager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 10 * 60 * 1000L,
-                pending(context, item, ACTION_SNOOZE_FIRE));
+            if (manager == null) return;
+            PendingIntent operation = pending(context, item, ACTION_SNOOZE_FIRE);
+            long trigger = System.currentTimeMillis() + 10 * 60 * 1000L;
+            if (Build.VERSION.SDK_INT >= 31 && !canScheduleExactAlarms(context)) {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, operation);
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, operation);
+            } else {
+                manager.setExact(AlarmManager.RTC_WAKEUP, trigger, operation);
+            }
+        } catch (SecurityException denied) {
+            try {
+                AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                if (manager != null) manager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 10 * 60 * 1000L,
+                    pending(context, item, ACTION_SNOOZE_FIRE));
+            } catch (Exception ignored) { }
         } catch (Exception ignored) { }
     }
 
