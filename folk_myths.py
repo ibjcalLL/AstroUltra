@@ -66,3 +66,28 @@ def list_stories(genre=None, page=1, page_size=5):
         "pages": pages,
         "genre": genre or "All genres",
     }
+
+
+def search_stories(query="", region="", state="", genre=None, page=1, page_size=5):
+    """Search the offline starter collection with region/state and genre filters."""
+    result = list_stories(genre=genre, page=1, page_size=100)
+    q = str(query or "").strip().casefold()
+    region_q = str(region or "").strip().casefold()
+    state_q = str(state or "").strip().casefold()
+    rows = [
+        item for item in result["stories"]
+        if (not q or q in " ".join((item["title"], item["region"], item["description"])).casefold())
+        and (not region_q or region_q in item["region"].casefold())
+        and (not state_q or state_q in item["region"].casefold())
+    ]
+    try:
+        page = max(1, int(page))
+        page_size = max(1, min(20, int(page_size)))
+    except (TypeError, ValueError):
+        page, page_size = 1, 5
+    pages = max(1, (len(rows) + page_size - 1) // page_size)
+    page = min(page, pages)
+    start = (page - 1) * page_size
+    return {"stories": rows[start:start + page_size], "total": len(rows),
+            "page": page, "page_size": page_size, "pages": pages,
+            "genre": genre or "All genres"}
