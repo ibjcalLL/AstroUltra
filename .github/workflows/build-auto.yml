@@ -16,6 +16,7 @@ on:
       - master
       - feature/stage-16-folk-myths-explorer
       - release/stage-19-commercial-readiness
+      - feature/stage-23-premium-membership
     paths:
       - "astrotrinity.py"
       - "main.py"
