@@ -1,10 +1,12 @@
 """Tests for paid-access order and entitlement invariants."""
+import asyncio
 import hashlib
 import hmac
 import os
 import tempfile
 import time
 import unittest
+from starlette.requests import Request
 from unittest.mock import patch
 
 import billing
@@ -151,6 +153,66 @@ class BillingTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             billing.require_customer_entitlement(self.customer_id)
         self.assertEqual(raised.exception.status_code, 403)
+
+    def _webhook_endpoint(self):
+        router = billing.create_billing_router(lambda authorization: (None, {"customer_id": self.customer_id}))
+        return next(
+            route.endpoint for route in router.routes
+            if getattr(route, "path", "") == "/billing/webhooks/razorpay"
+        )
+
+    def _call_webhook(self, endpoint, event_id, payload):
+        import json
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        signature = hmac.new(
+            b"test-webhook-secret", raw, hashlib.sha256
+        ).hexdigest()
+
+        async def receive():
+            return {"type": "http.request", "body": raw, "more_body": False}
+
+        request = Request(
+            {"type": "http", "method": "POST", "path": "/billing/webhooks/razorpay",
+             "headers": []},
+            receive
+        )
+        return asyncio.run(endpoint(request, signature, event_id))
+
+    def test_captured_webhook_activates_and_deduplicates(self):
+        self._insert_order()
+        endpoint = self._webhook_endpoint()
+        payload = {
+            "event": "payment.captured",
+            "payload": {"payment": {"entity": {
+                "order_id": "order_test_123",
+                "id": "pay_test_456",
+                "amount": 19900,
+                "currency": "INR",
+                "status": "captured"
+            }}}
+        }
+        self.assertEqual(self._call_webhook(endpoint, "evt_test_001", payload)["status"], "accepted")
+        self.assertEqual(self._call_webhook(endpoint, "evt_test_001", payload)["status"], "duplicate_ignored")
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
+
+    def test_failed_webhook_processing_can_be_retried(self):
+        endpoint = self._webhook_endpoint()
+        payload = {
+            "event": "payment.captured",
+            "payload": {"payment": {"entity": {
+                "order_id": "order_test_123",
+                "id": "pay_test_456",
+                "amount": 19900,
+                "currency": "INR",
+                "status": "captured"
+            }}}
+        }
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException):
+            self._call_webhook(endpoint, "evt_retry_001", payload)
+        self._insert_order()
+        self.assertEqual(self._call_webhook(endpoint, "evt_retry_001", payload)["status"], "accepted")
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
 
     def test_refund_entitlement_revocation_is_supported(self):
         self._insert_order()
