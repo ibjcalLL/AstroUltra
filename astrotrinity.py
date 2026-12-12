@@ -1286,6 +1286,16 @@ def run_android():
                 dp(58), "12sp"
             ))
             self.page.add_widget(self._button("Back to Wellness", lambda *_: self.show_page("wellness_dashboard"), False))
+            if self.api and self.api.token:
+                self._run_async(self.api.wellness_dashboard, self._wellness_music_loaded)
+
+        def _wellness_music_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            if hasattr(self, "wellness_music_url"):
+                self.wellness_music_url.text = result.get("music_url", "")
+                self.wellness_music_timezone.text = result.get("timezone", "Asia/Kolkata")
 
         def _wellness_save_music(self, *_):
             if not self.api or not self.api.token:
