@@ -734,6 +734,7 @@ def run_android():
             self.destini = DestiniDesigner(DATA_DIR / "destini_designer.db")
             self.destini_language = "en"
             self.destini_conversation_id = ""
+            self.destini_delete_candidate = None
             if kivy_platform not in ("android", "ios"):
                 Window.size = (430, 850)
             Window.clearcolor = self.LIGHT
@@ -1393,6 +1394,11 @@ def run_android():
         def _destini_delete_chat(self, conversation_id):
             if not self.api or not self.api.token:
                 return
+            if self.destini_delete_candidate != conversation_id:
+                self.destini_delete_candidate = conversation_id
+                self._set_status("Tap Delete again to confirm permanent removal of this conversation.")
+                return
+            self.destini_delete_candidate = None
             self._run_async(
                 lambda: self.api.delete_destini_conversation(conversation_id),
                 self._destini_delete_chat_complete
