@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from folk_myths import GENRES
-from folk_myths_cms import list_stories, save_story, get_story, set_story_status, delete_story
+from folk_myths_cms import list_stories, save_story, get_story, set_story_status, delete_story, localize_story
 
 class FolkloreCMSStoreTests(unittest.TestCase):
     def setUp(self):
@@ -39,6 +39,15 @@ class FolkloreCMSStoreTests(unittest.TestCase):
         self.assertEqual(bn["stories"][0]["display_title"],"পরীক্ষা")
         hi = list_stories(search="Test Story",language="hi",include_drafts=True,db_path=self.db)
         self.assertEqual(hi["stories"][0]["display_description"],"एक कथा")
+    def test_detail_localization_and_english_fallback(self):
+        story = save_story(self.payload(title_bn="লোককথা", description_hi="एक लोककथा"),
+                           db_path=self.db)
+        self.assertEqual(localize_story(story, "bn")["display_title"], "লোককথা")
+        self.assertEqual(localize_story(story, "hi")["display_description"], "एक लोककथा")
+        self.assertEqual(localize_story(story, "hi")["display_title"], "Test Story")
+        with self.assertRaises(ValueError):
+            localize_story(story, "fr")
+
     def test_validation_and_delete(self):
         with self.assertRaises(ValueError):
             save_story(self.payload(genre="Unknown"),db_path=self.db)
