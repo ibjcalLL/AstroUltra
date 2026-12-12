@@ -640,8 +640,15 @@ def run_server():
         return {
             "authenticated": True,
             "workspaces": {
-                "admin_search_calculation": "Not yet implemented",
-                "payment_approval": "Not yet implemented"
+                "customer_accounts": "available",
+                "customer_management": "available",
+                "razorpay_controls": "available",
+                "destini_designer": "available",
+                "destini_faq_moderation": "available",
+                "wellness_consultations": "available",
+                "yoga_meditation_reminders": "available",
+                "yantra_mantra_remedies": "available",
+                "vedic_birth_chart_calculation": "not_implemented"
             }
         }
 
