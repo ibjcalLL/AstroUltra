@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import customer_auth
+from fastapi import HTTPException
 
 
 class CustomerAuthTests(unittest.TestCase):
@@ -82,8 +83,9 @@ class CustomerAuthTests(unittest.TestCase):
             )
             customer_id = cursor.lastrowid
         token = customer_auth._create_customer_session(customer_id)
-        with self.assertRaises(Exception):
+        with self.assertRaises(HTTPException) as raised:
             customer_auth._validate_customer_session("Bearer " + token)
+        self.assertEqual(raised.exception.status_code, 401)
 
 
 if __name__ == "__main__":
