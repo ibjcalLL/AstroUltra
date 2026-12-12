@@ -40,3 +40,8 @@ The Kivy app now connects to customer registration, email verification, sign-in,
 ## Account lifecycle (Stage 5)
 
 Customer sign-in now links to password recovery and signed-in users can request permanent account deletion after confirming their current password. Password reset invalidates active sessions. See `docs/CUSTOMER_ACCOUNTS.md` for endpoint behavior and data-retention considerations.
+
+
+## Paid access foundation (Stage 6)
+
+A Razorpay-backed one-time premium access flow is available as a backend foundation: server-priced checkout orders, server-side payment verification, signed webhook intake, event deduplication, refund revocation for full refunds, and time-limited entitlements. Plans are fixed-duration passes, not auto-renewing subscriptions. See `docs/CUSTOMER_ACCOUNTS.md` for required environment configuration and production limitations.
