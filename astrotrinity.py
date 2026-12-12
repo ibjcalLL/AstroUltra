@@ -1191,11 +1191,10 @@ def run_android():
                 return
             self.wellness_reminders_box.clear_widgets()
             reminders = result.get("reminders", [])
+            alarm_status = {}
             try:
                 from android_alarm import sync_reminders
                 alarm_status = sync_reminders(reminders)
-                if alarm_status.get("supported"):
-                    self._set_status(alarm_status.get("message", "Android reminders synchronized."))
             except Exception:
                 logger.exception("Native wellness alarm synchronization failed")
             if not reminders:
@@ -1223,7 +1222,7 @@ def run_android():
                     " · latest status: " + str(consultations[0].get("status", "requested")),
                     dp(42), "12sp"
                 ))
-            self._set_status("Wellness schedule synchronized.")
+            self._set_status(alarm_status.get("message", "Wellness schedule synchronized."))
 
         def _enable_native_wellness_alerts(self, *_):
             try:
