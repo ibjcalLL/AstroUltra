@@ -1,4 +1,3 @@
-
 name: AstroTrinity Ultra V8 Android Build
 
 on:
@@ -40,10 +39,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential git zip unzip \
-            libffi-dev libssl-dev \
+            libffi-dev libssl-dev libltdl-dev \
             autoconf automake libtool pkg-config \
             zlib1g-dev libncurses5-dev libncursesw5-dev \
             cmake gettext
+
+      - name: Cache Buildozer global directory
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-global-${{ runner.os }}-ndk25b-api34
 
       - name: Install Buildozer
         run: |
@@ -54,32 +59,32 @@ jobs:
         run: |
           cp astrotrinity.py main.py
 
-          cat > buildozer.spec <<'SPEC'
+          cat << 'SPEC' > buildozer.spec
           [app]
           title = AstroTrinity Ultra
           package.name = astrotrinityultra
           package.domain = org.ibjcal
           source.dir = .
           source.include_exts = py,png,jpg,kv,atlas,ttf,json
+          source.exclude_patterns = astrotrinity.py
           version = 8.0.0
-          requirements = python3,kivy
+          requirements = python3,kivy==2.3.0
           orientation = portrait
           fullscreen = 0
           android.permissions = INTERNET
           android.api = 34
           android.minapi = 23
           android.ndk = 25b
-          android.archs = arm64-v8a, armeabi-v7a
+          android.archs = arm64-v8a
           android.accept_sdk_license = True
 
           [buildozer]
           log_level = 2
-          warn_on_root = 1
+          warn_on_root = 0
           SPEC
+          sed -i 's/^[[:space:]]*//' buildozer.spec
 
       - name: Build Android debug APK
-        env:
-          BUILDOZER_WARN_ON_ROOT: "0"
         run: |
           buildozer android debug
 
