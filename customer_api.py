@@ -156,3 +156,20 @@ class CustomerAPI:
         if not self.token:
             return {"status": "logged_out"}
         return self.request("/customer/auth/logout", authenticated=True, method="POST")
+
+    def destini_chat(self, message, language="en", conversation_id=""):
+        return self.request(
+            "/destini/chat",
+            {"message": message, "language": language, "conversation_id": conversation_id},
+            authenticated=True
+        )
+
+    def destini_conversations(self):
+        return self.request("/destini/conversations", authenticated=True)
+
+    def destini_conversation(self, conversation_id):
+        from urllib.parse import quote
+        return self.request(
+            "/destini/conversations/" + quote(str(conversation_id), safe=""),
+            authenticated=True
+        )
