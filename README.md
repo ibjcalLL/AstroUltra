@@ -62,3 +62,12 @@ The authenticated Admin Dashboard now includes a payment settings screen. It can
 ## Stage 10: in-app customer administration
 
 The authenticated Admin Dashboard includes customer search by email/display name, status filters, account detail review, suspend/reactivate actions, and customer-session revocation. High-impact account actions require a second confirmation inside the app. The client uses the existing super-admin-protected API; no customer passwords, OTPs, or session tokens are displayed. Suspension revokes active sessions server-side. This is an initial operational customer console, not a complete support/ticketing or privacy-request system.
+
+
+## Stage 11: Destini Designer multilingual astrology assistant
+
+Destini Designer is the in-app astrology FAQ assistant with English, Bengali and Hindi interaction modes. Its initial curated knowledge base contains 200 FAQ intents across 20 popular astrology topics, each with localized question phrasings and answers. It runs locally without an external AI API key and offers related question suggestions.
+
+Questions the assistant cannot confidently answer are stored in a local review queue. An authenticated administrator can open **Destini Designer · FAQ training**, review a pending question, provide question and answer text in all three languages, and approve it into the local custom FAQ library. Pending questions are not automatically treated as facts. The current training library is device-local and is not yet synchronized across user devices or a hosted backend.
+
+Astrology responses are traditional interpretations for reflection, not guaranteed predictions. The bot does not provide medical diagnosis, legal advice, or financial recommendations. See docs/DESTINI_DESIGNER.md.
