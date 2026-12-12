@@ -499,6 +499,9 @@ def run_server():
     from wellness import create_wellness_router, create_wellness_admin_router
     app.include_router(create_wellness_router(_validate_customer_session))
     app.include_router(create_wellness_admin_router(validate_admin_session))
+    from folk_myths_cms import create_folk_public_router, create_folk_admin_router
+    app.include_router(create_folk_public_router())
+    app.include_router(create_folk_admin_router(validate_admin_session))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
@@ -954,6 +957,8 @@ def run_android():
                 self._admin_billing_page()
             elif name == "admin_wellness":
                 self._admin_wellness_page()
+            elif name == "admin_folk_library":
+                self._admin_folk_library_page()
             elif name == "admin_customers":
                 self._admin_customers_page()
             elif name == "admin_customer_detail":
@@ -1192,6 +1197,101 @@ def run_android():
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
 
 
+
+        def _admin_folk_library_page(self):
+            self._add_title("Folklore content library", "Create drafts, review translations and publish regional stories.")
+            self.folk_cms_fields = {}
+            for key, prompt in (
+                ("id","Story ID (lowercase, e.g. river-legend)"),
+                ("title","Story title in English"),
+                ("region","Region / cultural context"),
+                ("state","State or territory"),
+                ("genre","Exact genre name from the explorer"),
+                ("description","Short editorial description"),
+                ("title_bn","Bengali title (optional)"),
+                ("description_bn","Bengali description (optional)"),
+                ("title_hi","Hindi title (optional)"),
+                ("description_hi","Hindi description (optional)"),
+            ):
+                field = self._input(prompt, multiline=key.startswith("description"))
+                if key.startswith("description"):
+                    field.height = dp(72)
+                self.folk_cms_fields[key] = field
+                self.page.add_widget(field)
+            self.page.add_widget(self._label(
+                "Genres: " + " | ".join(__import__("folk_myths").GENRES),
+                dp(78), "11sp"
+            ))
+            self.page.add_widget(self._button("Save as draft", self._admin_folk_save))
+            self.folk_cms_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(6)
+            )
+            self.folk_cms_results.bind(
+                minimum_height=self.folk_cms_results.setter("height")
+            )
+            self.page.add_widget(self.folk_cms_results)
+            self.page.add_widget(self._button("Refresh content", self._admin_folk_load, False))
+            self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
+            self._admin_folk_load()
+
+        def _admin_folk_save(self, *_):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Administrator verification is required.")
+                return
+            payload = {key: field.text.strip() for key, field in self.folk_cms_fields.items()}
+            self._run_async(
+                lambda: self.admin_api.save_folk_story(payload),
+                self._admin_folk_saved
+            )
+
+        def _admin_folk_saved(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self._set_status("Story saved as a draft. Review it before publishing.")
+            self._admin_folk_load()
+
+        def _admin_folk_load(self, *_):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Administrator verification is required.")
+                return
+            self._run_async(self.admin_api.folk_stories, self._admin_folk_loaded)
+
+        def _admin_folk_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.folk_cms_results.clear_widgets()
+            for story in result.get("stories", []):
+                row = BoxLayout(
+                    orientation="horizontal", size_hint_y=None,
+                    height=dp(54), spacing=dp(5)
+                )
+                row.add_widget(self._label(
+                    "{} · {}".format(story.get("title",""), story.get("status","draft")),
+                    dp(48), "12sp", self.NAVY
+                ))
+                if story.get("status") == "published":
+                    action = "Unpublish"
+                    callback = lambda *_args, sid=story["id"]: self._admin_folk_status(sid, False)
+                else:
+                    action = "Publish"
+                    callback = lambda *_args, sid=story["id"]: self._admin_folk_status(sid, True)
+                row.add_widget(self._button(action, callback, False))
+                self.folk_cms_results.add_widget(row)
+
+        def _admin_folk_status(self, story_id, publish):
+            self._run_async(
+                lambda: self.admin_api.set_folk_story_status(story_id, publish),
+                self._admin_folk_status_done
+            )
+
+        def _admin_folk_status_done(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self._set_status("Folklore publication status updated.")
+            self._admin_folk_load()
 
         def _admin_wellness_page(self):
             self._add_title("Wellness consultation requests", "Review customer requests and confirm or decline availability.")
@@ -1719,6 +1819,7 @@ def run_android():
             self.page.add_widget(self._button("Destini Designer · FAQ training", lambda *_: self.show_page("admin_bot_training")))
             self.page.add_widget(self._button("Customer management", lambda *_: self.show_page("admin_customers")))
             self.page.add_widget(self._button("Yoga & Meditation consultations", lambda *_: self.show_page("admin_wellness")))
+            self.page.add_widget(self._button("Folklore content library", lambda *_: self.show_page("admin_folk_library")))
             self.page.add_widget(self._button("Payment settings · Razorpay", lambda *_: self.show_page("admin_billing")))
             self.page.add_widget(self._button("Refresh payment status", self._admin_billing_status, False))
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
