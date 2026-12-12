@@ -5,7 +5,7 @@
 - User-controlled reminder name, local 24-hour time, timezone, weekdays and duration.
 - Dashboard list and deletion of saved reminders.
 - HTTPS meditation-music link preferences; playback opens the customer's selected provider externally.
-- Yoga/meditation consultation requests with preferred date, time, timezone and optional notes. Requests remain pending until a human confirms availability.
+- Yoga/meditation consultation requests with preferred date, time, timezone and optional notes. Requests remain pending until an Admin reviews them. The Admin dashboard can confirm or decline requests; a customer request is never automatically treated as a confirmed booking.
 
 ## API
 - `GET /wellness/dashboard`
@@ -14,6 +14,8 @@
 - `PUT /wellness/preferences`
 - `POST /wellness/consultations`
 - `GET /wellness/alerts/due`
+- `GET /admin/wellness/consultations?status=requested` (Admin)
+- `POST /admin/wellness/consultations/{consultation_id}/review` (Admin; status `confirmed` or `declined`)
 
 All routes require a valid customer bearer session. Reminder and consultation records are scoped to the authenticated customer. Valid timezone names are IANA identifiers such as `Asia/Kolkata`. Reminder weekdays use 0=Monday through 6=Sunday.
 
