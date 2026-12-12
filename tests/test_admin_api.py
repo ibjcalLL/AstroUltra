@@ -55,6 +55,37 @@ class AdminAPIClientTests(unittest.TestCase):
             {"enabled": False, "confirm_merchant_verified": False}
         )
 
+    def test_customer_search_uses_authenticated_query(self):
+        self.api.token = "session-token"
+        with patch.object(self.api, "request", return_value={"items": [], "total": 0}) as request:
+            self.api.list_customers("a+b@example.com", "active", 50, 0)
+        request.assert_called_once_with(
+            "/admin/customers?search=a%2Bb%40example.com&status=active&limit=50&offset=0",
+            authenticated=True
+        )
+
+    def test_customer_actions_use_authenticated_admin_routes(self):
+        self.api.token = "session-token"
+        with patch.object(self.api, "request", return_value={"status": "suspended"}) as request:
+            self.api.suspend_customer(42)
+        request.assert_called_once_with(
+            "/admin/customers/42/suspend", {}, authenticated=True
+        )
+        with patch.object(self.api, "request", return_value={"status": "active"}) as request:
+            self.api.reactivate_customer(42)
+        request.assert_called_once_with(
+            "/admin/customers/42/reactivate", {}, authenticated=True
+        )
+        with patch.object(self.api, "request", return_value={"revoked_count": 2}) as request:
+            self.api.revoke_customer_sessions(42)
+        request.assert_called_once_with(
+            "/admin/customers/42/revoke-sessions", {}, authenticated=True
+        )
+
+    def test_customer_detail_rejects_non_integer_identifier(self):
+        with self.assertRaises(ValueError):
+            self.api.customer_detail("not-an-id")
+
     def test_logout_revokes_authenticated_admin_session(self):
         self.api.token = "session-token"
         with patch.object(self.api, "request", return_value={"status": "logged_out"}) as request:
