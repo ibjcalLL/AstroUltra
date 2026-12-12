@@ -1235,7 +1235,7 @@ def run_android():
                 language_row.add_widget(self._button(
                     LANGUAGE_NAMES[code],
                     lambda *_args, selected=code: self._destini_set_language(selected),
-                    code != self.destini_language
+                    code == self.destini_language
                 ))
             self.page.add_widget(language_row)
             self.destini_question_input = self._input(
@@ -1295,7 +1295,7 @@ def run_android():
                 }[self.destini_language]
                 return
             result = self.destini.answer(question, self.destini_language)
-            prefix = "✦ " + result.get("category", "Destini Designer") + "\\n\\n" if result.get("matched") else "✦ Destini Designer\\n\\n"
+            prefix = "✦ " + result.get("category", "Destini Designer") + "\n\n" if result.get("matched") else "✦ Destini Designer\n\n"
             self.destini_answer_label.text = prefix + result["answer"]
             self._destini_refresh_suggestions(result.get("suggestions"))
 
