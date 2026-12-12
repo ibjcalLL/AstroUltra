@@ -164,6 +164,9 @@ class CustomerAPI:
             authenticated=True
         )
 
+    def destini_export(self):
+        return self.request("/destini/export", authenticated=True)
+
     def destini_conversations(self):
         return self.request("/destini/conversations", authenticated=True)
 
