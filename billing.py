@@ -330,34 +330,26 @@ def _checkout_session(token):
 def _checkout_page_html(row, token, nonce):
     key_id, _ = _provider_credentials()
     plan = PLAN_DEFINITIONS[row["plan_id"]]
-    # All dynamic values are JSON encoded; no customer-provided HTML is interpolated.
-    key_json = json.dumps(key_id)
-    order_json = json.dumps(row["provider_order_id"])
-    amount_json = json.dumps(int(row["amount_paise"]))
-    currency_json = json.dumps(row["currency"])
-    name_json = json.dumps("AstroUltra")
-    description_json = json.dumps(plan["description"])
     callback_path = "/billing/checkout-session/" + token + "/verify"
-    callback_json = json.dumps(callback_path)
-    return """<!doctype html>
+    template = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>AstroUltra secure checkout</title>
 <style>body{font:16px system-ui,sans-serif;background:#10142d;color:#fff;margin:0;padding:24px}
 main{max-width:520px;margin:8vh auto;background:#20264b;border-radius:18px;padding:28px}
 h1{color:#f5d77b}button{background:#f5d77b;color:#171b38;border:0;border-radius:12px;padding:14px 20px;font-weight:700;font-size:16px}
 #status{line-height:1.5;color:#d8defb}</style></head><body><main>
-<h1>AstroUltra Premium</h1><p>""" + html.escape(plan["name"]) + """</p>
-<p>Amount: ₹""" + format(int(row["amount_paise"]) / 100, ",.2f") + """ """ + html.escape(row["currency"]) + """</p>
+<h1>AstroUltra Premium</h1><p>PLAN_NAME</p>
+<p>Amount: AMOUNT_TEXT CURRENCY_TEXT</p>
 <p id="status">Your payment is processed by Razorpay. AstroUltra never receives or stores your card or UPI PIN.</p>
 <button id="pay">Continue to secure payment</button>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script nonce="NONCE_PLACEHOLDER">
-const options={key:""" + key_json + """,order_id:""" + order_json + """,amount:""" + amount_json + """,currency:""" + currency_json + """,name:""" + name_json + """,description:""" + description_json + """,
+const options={key:KEY_JSON,order_id:ORDER_JSON,amount:AMOUNT_JSON,currency:CURRENCY_JSON,name:"AstroUltra",description:DESCRIPTION_JSON,
 handler:async function(response){
  document.getElementById("status").textContent="Verifying payment securely…";
  document.getElementById("pay").disabled=true;
  try{
-  const result=await fetch(""" + callback_json + """,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature})});
+  const result=await fetch(CALLBACK_JSON,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature})});
   const data=await result.json();
   if(!result.ok) throw new Error(data.detail||"Payment verification failed.");
   document.getElementById("status").textContent="Payment verified. Premium access is active. Return to AstroUltra and refresh your access.";
@@ -366,8 +358,22 @@ handler:async function(response){
 },
 modal:{ondismiss:function(){document.getElementById("status").textContent="Checkout closed. No premium access is granted until payment is verified.";}}};
 document.getElementById("pay").addEventListener("click",function(){const checkout=new Razorpay(options);checkout.open();});
-</script></main></body></html>""".replace("NONCE_PLACEHOLDER", html.escape(nonce))
-
+</script></main></body></html>"""
+    replacements = {
+        "PLAN_NAME": html.escape(plan["name"]),
+        "AMOUNT_TEXT": format(int(row["amount_paise"]) / 100, ",.2f"),
+        "CURRENCY_TEXT": html.escape(row["currency"]),
+        "NONCE_PLACEHOLDER": html.escape(nonce),
+        "KEY_JSON": json.dumps(key_id),
+        "ORDER_JSON": json.dumps(row["provider_order_id"]),
+        "AMOUNT_JSON": json.dumps(int(row["amount_paise"])),
+        "CURRENCY_JSON": json.dumps(row["currency"]),
+        "DESCRIPTION_JSON": json.dumps(plan["description"]),
+        "CALLBACK_JSON": json.dumps(callback_path),
+    }
+    for marker, value in replacements.items():
+        template = template.replace(marker, value)
+    return template
 
 def _verify_checkout_session(token, data):
     row, token_hash = _checkout_session(token)
