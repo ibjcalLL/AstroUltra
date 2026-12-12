@@ -2,7 +2,7 @@
 
 This module never handles card data. The provider-hosted checkout collects payment
 credentials; this API creates orders and verifies captured payments server-side.
-Recurring auto-renewal, refunds and tax invoicing are deliberately not implied.
+Recurring auto-renewal, refund initiation and tax invoicing are deliberately not included.
 """
 import hashlib
 import hmac
