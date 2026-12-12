@@ -827,7 +827,7 @@ def run_android():
             nav = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
             for caption, target in (
                 ("⌂ Home", "home"), ("✧ Explore", "discover"),
-                ("◉ My Space", "dashboard"),
+                ("◉ My Space", "dashboard"), ("✦ Premium", "premium"),
                 ("☾ Destini", "destini"), ("◎ Profile", "profile")
             ):
                 nav.add_widget(self._button(
@@ -1007,6 +1007,8 @@ def run_android():
                 self._dashboard_page()
             elif name == "discover":
                 self._discovery_page()
+            elif name == "premium":
+                self._premium_page()
             elif name == "profile":
                 self._profile_page()
             elif name == "folk_explorer":
@@ -1287,6 +1289,7 @@ def run_android():
             )
             self.page.add_widget(self._button("My profile & account", lambda *_: self.show_page("profile"), False))
             self.page.add_widget(self._button("Discover every feature", lambda *_: self.show_page("discover")))
+            self.page.add_widget(self._button("View Premium plans", lambda *_: self.show_page("premium"), False))
             self.page.add_widget(self._button("Delete my account", lambda *_: self.show_page("delete"), False))
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
 
@@ -1860,6 +1863,146 @@ def run_android():
                 self.show_page("home")
                 self._set_status("Your account has been deleted.")
             self._run_async(lambda: self.api.delete_account(password), complete)
+
+        def _premium_page(self):
+            self._add_title("AstroUltra Premium", "Choose transparent, time-limited access to enhanced experiences.")
+            hero = self._panel((0.08, 0.09, 0.23, 1), 15)
+            hero.add_widget(self._label("[b]✦ YOUR NEXT CHAPTER[/b]", dp(30), "14sp", self.GOLD, True))
+            hero.add_widget(self._label(
+                "Premium plans unlock eligible features for the plan period. "
+                "All prices and availability are loaded from the secure server.",
+                dp(58), "12sp", (0.92, 0.93, 1, 1)
+            ))
+            self.page.add_widget(hero)
+            self.premium_status = self._label("Checking plan availability…", dp(54), "12sp")
+            self.page.add_widget(self.premium_status)
+            self.premium_plan_area = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(12)
+            )
+            self.premium_plan_area.bind(
+                minimum_height=self.premium_plan_area.setter("height")
+            )
+            self.page.add_widget(self.premium_plan_area)
+            self.page.add_widget(self._button(
+                "Refresh my premium access", self._refresh_premium, False
+            ))
+            self.page.add_widget(self._button(
+                "Back to My Space", lambda *_: self.show_page("dashboard"), False
+            ))
+            if not self.api or not self.api.token:
+                self.premium_status.text = "Sign in to view account-specific access and create a secure payment order."
+                self.page.add_widget(self._button(
+                    "Sign in to continue", lambda *_: self.show_page("login")
+                ))
+                return
+            self._run_async(self.api.billing_plans, self._premium_plans_loaded)
+            self._run_async(self.api.entitlements, self._premium_entitlements_loaded)
+
+        def _premium_plans_loaded(self, result, error):
+            if error:
+                self.premium_status.text = "Plans could not be loaded: " + str(error)
+                return
+            plans = result.get("plans", [])
+            self.premium_plan_area.clear_widgets()
+            if not plans:
+                self.premium_plan_area.add_widget(self._label(
+                    "No plans are currently configured. Please check again later.",
+                    dp(56), "12sp"
+                ))
+                return
+            for plan in plans:
+                card = self._panel((0.97, 0.96, 1, 1), 13)
+                card.add_widget(self._label(
+                    "[b]" + str(plan.get("name", "Premium plan")) + "[/b]",
+                    dp(32), "16sp", self.PURPLE, True
+                ))
+                amount = plan.get("amount_paise")
+                if amount is None:
+                    price_text = "Price not configured"
+                else:
+                    price_text = "₹{:,.2f} INR".format(int(amount) / 100)
+                card.add_widget(self._label(
+                    "[b]" + price_text + "[/b] · " +
+                    str(plan.get("duration_days", 0)) + " days",
+                    dp(34), "15sp", self.NAVY, True
+                ))
+                card.add_widget(self._label(
+                    str(plan.get("description", "")),
+                    dp(42), "12sp"
+                ))
+                available = bool(plan.get("available"))
+                if available:
+                    card.add_widget(self._button(
+                        "Create secure payment order",
+                        lambda _btn, plan_id=plan.get("id"): self._start_premium_checkout(plan_id)
+                    ))
+                else:
+                    card.add_widget(self._label(
+                        "Currently unavailable · pricing or payment activation needs configuration.",
+                        dp(42), "11sp"
+                    ))
+                self.premium_plan_area.add_widget(card)
+
+        def _premium_entitlements_loaded(self, result, error):
+            if error:
+                self.premium_status.text = "Access status unavailable: " + str(error)
+                return
+            entitlements = result.get("entitlements", [])
+            if not entitlements:
+                self.premium_status.text = "Free access · no active premium entitlements."
+                return
+            from datetime import datetime, timezone
+            lines = ["Active premium access:"]
+            for item in entitlements:
+                expires = item.get("expires_at")
+                expiry_text = (
+                    datetime.fromtimestamp(int(expires), timezone.utc).strftime("%d %b %Y %H:%M UTC")
+                    if expires else "expiry unavailable"
+                )
+                lines.append("• " + str(item.get("feature", "premium")) + " · expires " + expiry_text)
+            self.premium_status.text = "\n".join(lines)
+
+        def _start_premium_checkout(self, plan_id):
+            if not self.api or not self.api.token:
+                self.show_page("login")
+                return
+            import secrets
+            request_id = secrets.token_urlsafe(24)
+            self._run_async(
+                lambda: self.api.create_checkout(plan_id, request_id),
+                self._premium_order_created
+            )
+
+        def _premium_order_created(self, result, error):
+            if error:
+                self._set_status("Payment order was not created: " + str(error))
+                return
+            self.premium_plan_area.clear_widgets()
+            card = self._panel((0.08, 0.09, 0.23, 1), 15)
+            card.add_widget(self._label("[b]SECURE ORDER CREATED[/b]", dp(30), "14sp", self.GOLD, True))
+            card.add_widget(self._label(
+                str(result.get("plan_name", "Premium plan")) + "\n" +
+                "Amount: ₹{:,.2f} {}".format(
+                    int(result.get("amount_paise", 0)) / 100,
+                    str(result.get("currency", "INR"))
+                ) + "\nOrder reference: " + str(result.get("order_reference", "")),
+                dp(88), "12sp", (1, 1, 1, 1)
+            ))
+            card.add_widget(self._label(
+                "This is an order, not a completed payment. Payment must be completed in the official Razorpay checkout and verified by the server before premium access is activated. Do not share card, UPI PIN, OTP or banking credentials in this app chat.",
+                dp(100), "11sp", (0.92, 0.93, 1, 1)
+            ))
+            self.premium_plan_area.add_widget(card)
+            self._set_status(
+                "Order created. Hosted checkout handoff is not yet available in this app build; no payment has been collected."
+            )
+
+        def _refresh_premium(self, *_):
+            if not self.api or not self.api.token:
+                self.show_page("login")
+                return
+            self._run_async(self.api.billing_plans, self._premium_plans_loaded)
+            self._run_async(self.api.entitlements, self._premium_entitlements_loaded)
 
         def _profile_page(self):
             self._add_title("My profile", "Manage your basic account preferences.")
