@@ -485,6 +485,9 @@ def run_server():
     app.include_router(create_customer_router())
     app.include_router(create_customer_profile_router(_validate_customer_session))
 
+    from billing import create_billing_router
+    app.include_router(create_billing_router(_validate_customer_session))
+
     def _validate_admin_for_customer_tools(authorization):
         try:
             return validate_admin_session(authorization)
