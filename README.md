@@ -16,6 +16,10 @@ AstroUltra (AstroTrinity Ultra) is a Kivy-based Android/desktop client with an o
 
 The current codebase is **not yet a complete Vedic astrology calculation suite**. It does not currently implement a verified ephemeris-based birth chart/Kundli engine, Panchang, planetary transit calculations, horoscope generation from chart placements, or compatibility matching. Destini Designer provides conversational astrology guidance and traditional FAQ content; it must not be presented as a substitute for those calculations. Astrology content is reflective/traditional, not guaranteed prediction.
 
+## All-in-One Comparative Predictions
+
+The signed-in customer dashboard includes six astrology methods, five KP methods, five numerology methods and five palmistry methods, with a cross-discipline comparison and one-second birth-time sensitivity report. See [Comparative Prediction Workspace](docs/COMPARATIVE_PREDICTION.md) for supported methods, inputs, limitations and the mandatory Swiss Ephemeris licensing decision before commercial/public release.
+
 ## Run locally
 
 Install backend dependencies:
