@@ -733,6 +733,7 @@ def run_android():
             self.customer_email = ""
             self.destini = DestiniDesigner(DATA_DIR / "destini_designer.db")
             self.destini_language = "en"
+            self.destini_conversation_id = ""
             if kivy_platform not in ("android", "ios"):
                 Window.size = (430, 850)
             Window.clearcolor = self.LIGHT
@@ -741,7 +742,7 @@ def run_android():
                 orientation="vertical", padding=dp(12), spacing=dp(8)
             )
             header = BoxLayout(
-                orientation="vertical", size_hint_y=None, height=dp(88),
+                orientation="vertical", size_hint_y=None, height=dp(128),
                 padding=(dp(12), dp(8)), spacing=dp(3)
             )
             header.canvas.before.clear()
@@ -767,8 +768,19 @@ def run_android():
             header.add_widget(header_top)
             header.add_widget(Label(
                 text="Your personal cosmic companion",
-                color=(0.88, 0.9, 1, 1), font_size="12sp", halign="left"
+                color=(0.88, 0.9, 1, 1), font_size="12sp", halign="left",
+                size_hint_y=None, height=dp(18)
             ))
+            remedy_header = BoxLayout(
+                orientation="horizontal", size_hint_y=None, height=dp(38), spacing=dp(8)
+            )
+            yantra_header = self._button("✧ YANTRA REMEDY", lambda *_: self.show_page("yantra_remedy"))
+            yantra_header.background_color = (0.02, 0.48, 0.55, 1)
+            mantra_header = self._button("ॐ MANTRA REMEDY", lambda *_: self.show_page("mantra_remedy"))
+            mantra_header.background_color = (0.62, 0.22, 0.40, 1)
+            remedy_header.add_widget(yantra_header)
+            remedy_header.add_widget(mantra_header)
+            header.add_widget(remedy_header)
             self.root_box.add_widget(header)
 
             self.status = Label(
@@ -795,6 +807,16 @@ def run_android():
             ):
                 nav.add_widget(self._button(caption, lambda _btn, p=target: self.show_page(p)))
             self.root_box.add_widget(nav)
+            remedy_footer = BoxLayout(
+                orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8)
+            )
+            yantra_footer = self._button("YANTRA REMEDY", lambda *_: self.show_page("yantra_remedy"))
+            yantra_footer.background_color = (0.02, 0.48, 0.55, 1)
+            mantra_footer = self._button("MANTRA REMEDY", lambda *_: self.show_page("mantra_remedy"))
+            mantra_footer.background_color = (0.62, 0.22, 0.40, 1)
+            remedy_footer.add_widget(yantra_footer)
+            remedy_footer.add_widget(mantra_footer)
+            self.root_box.add_widget(remedy_footer)
             self.show_page("home")
             return self.root_box
 
@@ -918,6 +940,10 @@ def run_android():
                 self._admin_customer_detail_page()
             elif name == "destini":
                 self._destini_page()
+            elif name == "yantra_remedy":
+                self._remedy_page("yantra")
+            elif name == "mantra_remedy":
+                self._remedy_page("mantra")
             elif name == "admin_bot_training":
                 self._admin_bot_training_page()
             elif name == "guest":
@@ -1236,7 +1262,7 @@ def run_android():
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
 
         def _destini_page(self):
-            self._add_title("✦ Destini Designer", "Your multilingual astrology guide · English · বাংলা · हिन्दी")
+            self._add_title("✦ Destini Designer", "Your conversational astrology companion · English · বাংলা · हिन्दी")
             language_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(6))
             for code in LANGUAGES:
                 language_row.add_widget(self._button(
@@ -1246,18 +1272,18 @@ def run_android():
                 ))
             self.page.add_widget(language_row)
             self.destini_question_input = self._input(
-                "Ask about astrology, horoscope, birth chart, love, career…",
+                "Ask anything about astrology, relationships, career, or your birth chart…",
                 multiline=True
             )
             self.destini_question_input.height = dp(88)
             self.page.add_widget(self.destini_question_input)
-            self.page.add_widget(self._button("Ask Destini", self._destini_ask))
+            self.page.add_widget(self._button("Send to Destini Designer", self._destini_ask))
             self.destini_answer_label = self._label(
-                "Namaste! Ask me an astrology question. Choose your preferred language above.",
-                dp(190), "14sp"
+                "Namaste! Sign in to use cloud AI conversations and sync your chat history across devices. Guest mode uses the built-in FAQ guide.",
+                dp(220), "14sp"
             )
             self.page.add_widget(self.destini_answer_label)
-            self.page.add_widget(self._label("Popular questions to explore", dp(32), "15sp", self.GOLD))
+            self.page.add_widget(self._label("Suggested questions", dp(32), "15sp", self.GOLD))
             self.destini_suggestions_box = BoxLayout(
                 orientation="vertical", size_hint_y=None, spacing=dp(5)
             )
@@ -1266,10 +1292,11 @@ def run_android():
             )
             self.page.add_widget(self.destini_suggestions_box)
             self._destini_refresh_suggestions()
+            if self.api and self.api.token:
+                self.page.add_widget(self._button("My synchronized conversations", self._destini_load_chats, False))
             self.page.add_widget(self._label(
-                "Destini uses traditional astrology interpretations for reflection, not guaranteed predictions. "
-                "For health, legal or financial decisions, seek qualified professional advice.",
-                dp(72), "11sp"
+                "Astrology is a traditional reflective practice, not guaranteed prediction. Destini does not replace qualified medical, legal or financial advice.",
+                dp(66), "11sp"
             ))
 
         def _destini_set_language(self, language):
@@ -1298,13 +1325,99 @@ def run_android():
                 self.destini_answer_label.text = {
                     "en": "Please type a question first.",
                     "bn": "প্রথমে একটি প্রশ্ন লিখুন।",
-                    "hi": "कृपया पहले अपना प्रश्न लिखें।"
+                    "hi": "कृपया पहले अपना प्रश्न লিখুন।"
                 }[self.destini_language]
                 return
+            if self.api and self.api.token:
+                self._run_async(
+                    lambda: self.api.destini_chat(
+                        question, self.destini_language, self.destini_conversation_id
+                    ),
+                    self._destini_chat_complete
+                )
+                return
             result = self.destini.answer(question, self.destini_language)
-            prefix = "✦ " + result.get("category", "Destini Designer") + "\n\n" if result.get("matched") else "✦ Destini Designer\n\n"
+            prefix = "✦ " + result.get("category", "Destini Designer") + "\n\n" if result.get("matched") else "✦ Destini Designer · Guest FAQ\n\n"
             self.destini_answer_label.text = prefix + result["answer"]
             self._destini_refresh_suggestions(result.get("suggestions"))
+
+        def _destini_chat_complete(self, result, error):
+            if error:
+                self.destini_answer_label.text = "Cloud chat unavailable: " + str(error)
+                return
+            self.destini_conversation_id = result.get("conversation_id", self.destini_conversation_id)
+            self.destini_answer_label.text = "✦ Destini Designer · Cloud AI\n\n" + result.get("answer", "")
+            self.destini_question_input.text = ""
+
+        def _destini_load_chats(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Sign in to view synchronized conversations.")
+                return
+            self._run_async(self.api.destini_conversations, self._destini_chats_loaded)
+
+        def _destini_chats_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.destini_chats_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(5)
+            )
+            self.destini_chats_box.bind(
+                minimum_height=self.destini_chats_box.setter("height")
+            )
+            for item in result.get("items", []):
+                self.destini_chats_box.add_widget(self._button(
+                    (item.get("title") or "Destini conversation")[:72],
+                    lambda *_args, cid=item["id"]: self._destini_open_chat(cid),
+                    False
+                ))
+            self.page.add_widget(self._label("Your cloud conversations", dp(32), "14sp", self.GOLD))
+            self.page.add_widget(self.destini_chats_box)
+            self._set_status("Cloud conversations synchronized.")
+
+        def _destini_open_chat(self, conversation_id):
+            self._run_async(
+                lambda: self.api.destini_conversation(conversation_id),
+                self._destini_chat_loaded
+            )
+
+        def _destini_chat_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.destini_conversation_id = result.get("conversation_id", "")
+            lines = []
+            for item in result.get("messages", [])[-8:]:
+                speaker = "You" if item["role"] == "user" else "Destini"
+                lines.append(speaker + ": " + item["content"])
+            self.destini_answer_label.text = "\n\n".join(lines)
+            self._set_status("Conversation restored from your cloud account.")
+
+        def _remedy_page(self, kind):
+            if kind == "yantra":
+                self._add_title("✧ Yantra Remedy", "Traditional sacred geometry and symbolic focus")
+                self.page.add_widget(self._label(
+                    "Yantras are geometric designs used in some Hindu spiritual traditions as aids for meditation, devotion and focused intention. Different traditions associate different yantras with particular deities or symbolic themes.",
+                    dp(150), "15sp"
+                ))
+                self.page.add_widget(self._label(
+                    "Explore respectfully: learn the tradition and meaning, use a yantra as a personal contemplative practice if it is meaningful to you, and avoid claims that a diagram guarantees wealth, health, marriage or protection.",
+                    dp(125), "14sp", (0.02, 0.48, 0.55, 1)
+                ))
+            else:
+                self._add_title("ॐ Mantra Remedy", "Traditional sound, prayer and mindful repetition")
+                self.page.add_widget(self._label(
+                    "Mantras are sacred words, syllables or verses repeated in particular spiritual traditions. People may use them for prayer, meditation, devotion or calming attention. Pronunciation, initiation and practice guidance can vary by lineage.",
+                    dp(150), "15sp"
+                ))
+                self.page.add_widget(self._label(
+                    "Choose practices freely and respectfully. A mantra is not a guaranteed cure or a substitute for medical care, practical action or professional support. No one should pressure you to pay for a ritual or promise certain results.",
+                    dp(125), "14sp", (0.62, 0.22, 0.40, 1)
+                ))
+            self.page.add_widget(self._button(
+                "Ask Destini Designer about " + ("Yantras" if kind == "yantra" else "Mantras"),
+                lambda *_: self.show_page("destini")
+            ))
 
         def _admin_bot_training_page(self):
             self._add_title("Destini Designer · Training", "Review unanswered questions and approve new multilingual FAQs.")
