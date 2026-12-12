@@ -1,0 +1,144 @@
+
+name: AstroTrinity Ultra V8 - Android APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "astrotrinity.py"
+      - "buildozer.spec"
+      - ".github/workflows/build-auto.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: astrotrinity-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-build:
+    name: Build AstroTrinity Ultra APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    env:
+      BUILDOZER_WARN_ON_ROOT: "0"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up host Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.9"
+          cache: pip
+
+      - name: Install Ubuntu build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            git \
+            zip \
+            unzip \
+            openjdk-17-jdk \
+            autoconf \
+            automake \
+            libtool \
+            pkg-config \
+            cmake \
+            ccache \
+            zlib1g-dev \
+            libffi-dev \
+            libssl-dev \
+            libncurses5-dev \
+            libncursesw5-dev \
+            libltdl-dev \
+            gettext
+
+      - name: Verify project files
+        run: |
+          test -f astrotrinity.py
+          test -f buildozer.spec
+          test -f .github/workflows/build-auto.yml
+          python --version
+          java -version
+          echo "Project files verified."
+
+      - name: Install Python build tools
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install \
+            buildozer==1.5.0 \
+            Cython==0.29.36 \
+            virtualenv
+
+      - name: Verify Android build configuration
+        run: |
+          echo "Checking Buildozer configuration..."
+
+          grep -E '^(p4a.branch|android.api|android.minapi|android.ndk|android.archs|requirements)[[:space:]]*=' buildozer.spec || true
+
+          if ! grep -Eq '^[[:space:]]*p4a.branch[[:space:]]*=[[:space:]]*master[[:space:]]*$' buildozer.spec; then
+            echo "::error::Set p4a.branch = master in buildozer.spec"
+            exit 1
+          fi
+
+      - name: Clean previous Android build
+        run: |
+          rm -rf .buildozer
+          rm -rf bin
+          mkdir -p build-diagnostics
+
+      - name: Build Android APK
+        id: android
+        shell: bash
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build-diagnostics/build.log
+
+      - name: Verify APK output
+        if: success()
+        run: |
+          mkdir -p build-diagnostics/apk
+          find bin -maxdepth 1 -type f -name "*.apk" -exec cp {} build-diagnostics/apk/ \;
+
+          if ! ls build-diagnostics/apk/*.apk >/dev/null 2>&1; then
+            echo "::error::Build completed without producing an APK."
+            exit 1
+          fi
+
+          ls -lh build-diagnostics/apk/
+
+      - name: Upload Android APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AstroTrinity-Ultra-V8-Android-APK
+          path: build-diagnostics/apk/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AstroTrinity-Ultra-V8-Build-Diagnostics
+          path: |
+            build-diagnostics/
+            .buildozer/android/platform/build-*/dists/*/build.log
+          if-no-files-found: warn
+          retention-days: 14
