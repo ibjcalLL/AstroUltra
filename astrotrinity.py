@@ -978,8 +978,8 @@ def run_android():
         def _dashboard_page(self):
             self._add_title("Your dashboard", "A calm space for your personal journey.")
             self.page.add_widget(self._label(
-                "[b]Welcome, " + (self.customer_email or "member") + "[/b]",
-                dp(58), "17sp", self.PURPLE, True
+                "Welcome, " + (self.customer_email or "member"),
+                dp(58), "17sp", self.PURPLE
             ))
             self.page.add_widget(self._button("My profile", lambda *_: self.show_page("profile")))
             self.page.add_widget(self._button("Free numerology tools", lambda *_: self.show_page("guest"), False))
