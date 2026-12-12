@@ -386,6 +386,8 @@ def _verify_checkout_session(token, data):
     ):
         raise HTTPException(status_code=400, detail="Payment signature verification failed.")
     payment = _verify_provider_payment({"id": data.razorpay_payment_id})
+    if not isinstance(payment, dict):
+        raise HTTPException(status_code=409, detail="Payment provider could not confirm this payment.")
     if (payment.get("order_id") != row["provider_order_id"]
             or payment.get("status") != "captured"
             or int(payment.get("amount", -1)) != row["amount_paise"]
@@ -504,7 +506,7 @@ def create_billing_router(validate_customer_session):
                 "Cache-Control": "no-store",
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'nonce-" + nonce + "' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'nonce-" + nonce + "' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
             },
         )
 
