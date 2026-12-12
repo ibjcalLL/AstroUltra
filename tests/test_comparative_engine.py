@@ -40,6 +40,18 @@ class ComparativeEngineTests(unittest.TestCase):
         self.assertEqual(len(results), 5)
         self.assertIn("not a lifespan", results[3]["traditional_reading"])
 
+    def test_empty_palmistry_observations_are_optional(self):
+        results = _palmistry({"hand_shape": "", "finger_length": "", "thumb_style": ""})
+        self.assertEqual(len(results), 5)
+        self.assertEqual(results[0]["observation"], "not supplied")
+
+    def test_kp_lord_subdivisions_are_defined_across_zodiac(self):
+        for longitude in range(360):
+            result = _vimshottari_lords(float(longitude))
+            self.assertTrue(result["star_lord"])
+            self.assertTrue(result["sub_lord"])
+            self.assertTrue(result["sub_sub_lord"])
+
     def test_invalid_palmistry_values_rejected(self):
         with self.assertRaises(ValueError):
             _palmistry({"hand_shape":"unknown"})
