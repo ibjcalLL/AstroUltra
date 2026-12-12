@@ -1,5 +1,6 @@
 """Server-side premium authorization tests for comparative readings."""
 import unittest
+from unittest.mock import patch
 from fastapi import HTTPException
 
 import comparative_api
@@ -24,7 +25,7 @@ class ComparativePremiumGateTests(unittest.TestCase):
             latitude=22.5726,
             longitude=88.3639,
         )
-        with unittest.mock.patch.object(comparative_api, "comparative_reading") as calculate:
+        with patch.object(comparative_api, "comparative_reading") as calculate:
             with self.assertRaises(HTTPException) as raised:
                 endpoint(request, "Bearer customer")
         self.assertEqual(raised.exception.status_code, 403)
