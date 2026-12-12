@@ -184,3 +184,29 @@ class CustomerAPI:
             authenticated=True,
             method="DELETE"
         )
+
+    def wellness_dashboard(self):
+        return self.request("/wellness/dashboard", authenticated=True)
+
+    def wellness_create_reminder(self, payload):
+        return self.request("/wellness/reminders", payload, authenticated=True)
+
+    def wellness_delete_reminder(self, reminder_id):
+        from urllib.parse import quote
+        return self.request(
+            "/wellness/reminders/" + quote(str(reminder_id), safe=""),
+            authenticated=True, method="DELETE"
+        )
+
+    def wellness_save_preferences(self, timezone, music_url):
+        return self.request(
+            "/wellness/preferences",
+            {"timezone": timezone, "music_url": music_url},
+            method="PUT", authenticated=True
+        )
+
+    def wellness_request_consultation(self, payload):
+        return self.request("/wellness/consultations", payload, authenticated=True)
+
+    def wellness_due_alerts(self):
+        return self.request("/wellness/alerts/due", authenticated=True)
