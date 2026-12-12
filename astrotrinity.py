@@ -741,11 +741,11 @@ def run_android():
         ) from exc
 
     class AstroTrinityApp(App):
-        NAVY = (0.055, 0.075, 0.16, 1)
-        PURPLE = (0.34, 0.22, 0.72, 1)
-        GOLD = (0.93, 0.72, 0.32, 1)
-        LIGHT = (0.94, 0.95, 0.99, 1)
-        INK = (0.12, 0.14, 0.22, 1)
+        NAVY = (0.045, 0.055, 0.15, 1)
+        PURPLE = (0.39, 0.27, 0.82, 1)
+        GOLD = (0.98, 0.77, 0.34, 1)
+        LIGHT = (0.955, 0.955, 0.985, 1)
+        INK = (0.10, 0.12, 0.22, 1)
 
         def build(self):
             self.title = APP_NAME
@@ -780,7 +780,7 @@ def run_android():
                 spacing=dp(8)
             )
             header_top.add_widget(Label(
-                text="[b]✦ ASTROTRINITY ULTRA[/b]", markup=True,
+                text="[b]✦ ASTROULTRA[/b]", markup=True,
                 color=self.GOLD, font_size="20sp", halign="left"
             ))
             header_top.add_widget(self._button(
@@ -826,14 +826,14 @@ def run_android():
 
             nav = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
             for caption, target in (
-                ("⌂ Home", "home"), ("✧ Discover", "discover"),
-                ("◉ My Space", "dashboard" if False else "login"),
+                ("⌂ Home", "home"), ("✧ Explore", "discover"),
+                ("◉ My Space", "dashboard"),
                 ("☾ Destini", "destini"), ("◎ Profile", "profile")
             ):
                 nav.add_widget(self._button(
                     caption,
                     lambda _btn, p=target: self.show_page(
-                        "dashboard" if p == "login" and self.api and self.api.token else p
+                        "login" if p in ("dashboard", "profile") and not (self.api and self.api.token) else p
                     ),
                     p in ("discover", "destini")
                 ))
