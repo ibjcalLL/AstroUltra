@@ -416,7 +416,7 @@ def _numerology(full_name, birth_date):
     ]
 
 def _palmistry(observations):
-    obs = observations or {}
+    obs = dict(observations or {})
     valid = {
         "hand_shape": {"earth", "air", "fire", "water"},
         "finger_length": {"short", "balanced", "long"},
@@ -424,6 +424,8 @@ def _palmistry(observations):
         "dominant_hand": {"left", "right"},
     }
     for field, allowed in valid.items():
+        if obs.get(field) is not None and not str(obs.get(field)).strip():
+            obs.pop(field, None)
         value = obs.get(field)
         if value is not None and str(value).lower() not in allowed:
             raise ValueError("Invalid palmistry observation for " + field + ".")
