@@ -1313,7 +1313,7 @@ def run_android():
                     "Locale: " + str(result.get("locale") or "—"),
                     "Created (UTC timestamp): " + str(result.get("created", "")),
                 ]
-                self.admin_customer_detail_summary.text = "\\n".join(fields)
+                self.admin_customer_detail_summary.text = "\n".join(fields)
                 self.admin_customer_action_box.clear_widgets()
                 status = result.get("status")
                 if status == "suspended":
