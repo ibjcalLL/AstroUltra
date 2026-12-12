@@ -490,6 +490,13 @@ def run_server():
     app.include_router(create_billing_router(_validate_customer_session))
     app.include_router(create_billing_admin_router(validate_admin_session))
 
+    from destini_cloud import (
+        create_destini_customer_router,
+        create_destini_admin_router,
+    )
+    app.include_router(create_destini_customer_router(_validate_customer_session))
+    app.include_router(create_destini_admin_router(validate_admin_session))
+
     def _validate_admin_for_customer_tools(authorization):
         try:
             return validate_admin_session(authorization)
