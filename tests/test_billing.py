@@ -27,6 +27,11 @@ class BillingTests(unittest.TestCase):
         self.env.start()
         customer_auth.init_customer_auth_db()
         billing.init_billing_db()
+        with billing._db() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO billing_runtime_settings(setting_key, setting_value, updated) VALUES ('razorpay_enabled', '1', ?)",
+                (int(time.time()),)
+            )
         now = int(time.time())
         with customer_auth._db() as db:
             cursor = db.execute(
