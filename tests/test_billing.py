@@ -278,23 +278,43 @@ class BillingTests(unittest.TestCase):
         self.assertEqual(self._call_webhook(endpoint, "evt_retry_001", payload)["status"], "accepted")
         self.assertTrue(billing.customer_has_entitlement(self.customer_id))
 
-    def test_refund_entitlement_revocation_is_supported(self):
+    def test_partial_refunds_accumulate_before_entitlement_revocation(self):
         self._insert_order()
         billing._activate_paid_order("order_test_123", "pay_test_456", 19900, "INR")
+        first = {"id": "rfnd_test_001", "payment_id": "pay_test_456",
+                 "amount": 10000, "status": "processed"}
+        self.assertTrue(billing._apply_processed_refund(first))
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
         with billing._db() as db:
-            db.execute(
-                "UPDATE billing_orders SET status = 'refunded' WHERE provider_order_id = ?",
-                ("order_test_123",)
-            )
-            db.execute(
-                "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
-                ("a" * 32,)
-            )
             status = db.execute(
-                "SELECT status FROM customer_entitlements WHERE source_order_id = ?",
-                ("a" * 32,)
+                "SELECT status FROM billing_orders WHERE provider_order_id = ?",
+                ("order_test_123",)
             ).fetchone()["status"]
-        self.assertEqual(status, "revoked")
+        self.assertEqual(status, "partially_refunded")
+        # A repeated refund ID must not be counted twice.
+        self.assertTrue(billing._apply_processed_refund(first))
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
+        second = {"id": "rfnd_test_002", "payment_id": "pay_test_456",
+                  "amount": 9900, "status": "processed"}
+        self.assertTrue(billing._apply_processed_refund(second))
+        self.assertFalse(billing.customer_has_entitlement(self.customer_id))
+        with billing._db() as db:
+            status = db.execute(
+                "SELECT status FROM billing_orders WHERE provider_order_id = ?",
+                ("order_test_123",)
+            ).fetchone()["status"]
+            refunded = db.execute(
+                "SELECT SUM(amount_paise) FROM billing_refunds WHERE payment_id = ?",
+                ("pay_test_456",)
+            ).fetchone()[0]
+        self.assertEqual(status, "refunded")
+        self.assertEqual(refunded, 19900)
+
+    def test_unprocessed_or_invalid_refund_is_rejected(self):
+        self.assertFalse(billing._apply_processed_refund({
+            "id": "rfnd_test_003", "payment_id": "pay_test_456",
+            "amount": 1000, "status": "pending"
+        }))
 
 
 if __name__ == "__main__":
