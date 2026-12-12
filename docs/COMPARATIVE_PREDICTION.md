@@ -35,6 +35,8 @@ The customer dashboard exposes a private, authenticated report combining four tr
 
 Palmistry observations are self-reported. No hand photograph is required or uploaded. A life-line reading is never represented as lifespan or medical advice.
 
+Name numerology currently maps A–Z Latin letters; enter a Romanized spelling for Pythagorean and Chaldean name calculations.
+
 ## Birth time and one-second sensitivity
 - Input format is local birth date YYYY-MM-DD and local time HH:MM:SS.
 - Supply an IANA timezone such as Asia/Kolkata, plus the birthplace latitude and longitude.
