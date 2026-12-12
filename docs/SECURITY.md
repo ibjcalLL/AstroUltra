@@ -23,7 +23,7 @@ No app can guarantee complete malware protection. These controls do not scan cus
 9. Before multi-instance deployment, migrate SQLite to a managed relational DB and use a shared rate-limit store such as Redis.
 
 ## CI security scanning
-The security workflow runs Gitleaks, CodeQL, dependency review, pip-audit and Bandit. Review findings; do not suppress alerts without a documented reason.
+The security workflow runs Gitleaks, CodeQL, pip-audit and Bandit. Bandit reports medium findings for manual triage and fails the build on high-severity findings. The current medium findings include parameterized SQL assembled only from fixed filter fragments and HTTPS-only urllib calls; review each report entry before release. GitHub's Dependency Review action additionally requires the repository Dependency Graph feature to be enabled in Settings > Security.
 
 ## Malware or compromise response
 1. Isolate the affected server/runner from the network; preserve logs and forensic evidence.
