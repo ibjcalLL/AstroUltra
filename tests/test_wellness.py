@@ -17,6 +17,8 @@ class WellnessTests(unittest.TestCase):
             lambda token: ("token-hash", {"customer_id": 41 if token == "Bearer one" else 42})
         )
         self.endpoints = {route.path: route.endpoint for route in self.router.routes}
+        self.admin_router = wellness.create_wellness_admin_router(lambda token: None)
+        self.admin_endpoints = {route.path: route.endpoint for route in self.admin_router.routes}
 
     def tearDown(self):
         self.patch.stop()
@@ -74,6 +76,21 @@ class WellnessTests(unittest.TestCase):
                 created["reminder_id"], "Bearer two"
             )
         self.assertEqual(caught.exception.status_code, 404)
+
+
+    def test_admin_can_review_consultation_request(self):
+        created = self.endpoints["/wellness/consultations"](
+            wellness.ConsultationCreate(topic="Yoga guidance",
+                                        preferred_date="2099-01-01",
+                                        preferred_time="07:00"),
+            "Bearer one"
+        )
+        reviewed = self.admin_endpoints[
+            "/admin/wellness/consultations/{consultation_id}/review"
+        ](created["request_id"], wellness.ConsultationReview(status="confirmed"), "Bearer admin")
+        self.assertEqual(reviewed["status"], "confirmed")
+        dashboard = self.endpoints["/wellness/dashboard"]("Bearer one")
+        self.assertEqual(dashboard["consultations"][0]["status"], "confirmed")
 
     def test_account_purge_removes_wellness_records(self):
         self.endpoints["/wellness/reminders"](
