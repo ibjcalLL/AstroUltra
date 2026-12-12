@@ -22,6 +22,7 @@ Never commit the pepper or SMTP credentials to source control. The customer tabl
 |---|---|---|
 | POST | /customer/auth/register | Create a pending account and email a verification code |
 | POST | /customer/auth/verify-email | Verify the email code and activate email verification |
+| POST | /customer/auth/resend-verification | Request a replacement verification code |
 | POST | /customer/auth/login | Sign in with verified email and password |
 | GET | /customer/auth/me | Return the authenticated customer profile |
 | POST | /customer/auth/logout | Revoke the current customer session |
@@ -48,7 +49,7 @@ The password must be at least 12 characters. A successful new registration retur
 }
 ```
 
-Codes expire after ten minutes, allow at most five attempts per challenge, and are subject to a 60-second resend cooldown. The code itself is never stored; only its HMAC-SHA256 digest is persisted.
+Codes expire after ten minutes, allow at most five attempts per challenge, and are subject to a 60-second resend cooldown. The resend endpoint uses a generic response for addresses that do not have a pending verification. The code itself is never stored; only its HMAC-SHA256 digest is persisted.
 
 ### Login and protected routes
 
