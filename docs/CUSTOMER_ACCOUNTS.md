@@ -71,3 +71,19 @@ POST /customer/auth/forgot-password accepts an email address and returns a chall
 - This is an API foundation; the Kivy guest UI is not yet connected to customer registration or login.
 - Subscription plans, entitlements, payment processing, account deletion/export, consent, and privacy workflows are not implemented by this stage.
 - Keep the API behind HTTPS and protect all environment secrets and database backups.
+
+## Stage 3: customer profile and administration
+
+The profile API is available at `/customer/profile`:
+- GET returns the signed-in customer's email, display name, timezone, locale, and account creation timestamp.
+- PATCH updates display name, timezone, and locale. The email address is immutable through this endpoint.
+
+Super-admin management endpoints are protected by the existing administrator session:
+- GET `/admin/customers` supports search, status filtering, and bounded pagination.
+- GET `/admin/customers/{customer_id}` returns one customer record.
+- POST `/admin/customers/{customer_id}/suspend` suspends access and revokes every active customer session.
+- POST `/admin/customers/{customer_id}/reactivate` restores account status; the customer must sign in again.
+- POST `/admin/customers/{customer_id}/revoke-sessions` revokes active sessions without changing account status.
+- GET `/admin/customer-audit` returns management events, optionally filtered by customer ID.
+
+Stage 3 adds an additive SQLite migration for profile fields and a dedicated customer-management audit table. The current administrator authentication model has one `super_admin` role with explicit customer-read, customer-manage, and audit-read permissions. It does not yet create staff accounts or expose delegated staff roles. This does not replace external IP rate limiting, HTTPS, monitoring, privacy/legal workflows, or a production database migration/backup plan.
