@@ -164,10 +164,21 @@ def create_folk_public_router():
             raise HTTPException(status_code=422, detail="Language must be en, bn or hi.")
         return list_stories(search, region, state, genre, language, page, page_size)
     @router.get("/stories/{story_id}")
-    def public_story(story_id: str):
+    def public_story(story_id: str, language: str = "en"):
+        if language not in ("en","bn","hi"):
+            raise HTTPException(status_code=422, detail="Language must be en, bn or hi.")
         item = get_story(story_id)
         if not item:
             raise HTTPException(status_code=404, detail="Story not found.")
+        if language == "bn":
+            item["display_title"] = item["title_bn"] or item["title"]
+            item["display_description"] = item["description_bn"] or item["description"]
+        elif language == "hi":
+            item["display_title"] = item["title_hi"] or item["title"]
+            item["display_description"] = item["description_hi"] or item["description"]
+        else:
+            item["display_title"] = item["title"]
+            item["display_description"] = item["description"]
         return item
     return router
 
