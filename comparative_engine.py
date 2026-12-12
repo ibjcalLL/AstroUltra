@@ -267,7 +267,8 @@ def _astrology(swe, jd, latitude, longitude, positions, birth_utc, target_year):
         "method": "Jaimini Chara Karaka and Rashi Drishti framework",
         "chara_karakas": _chara_karakas(sidereal),
         "ascendant_sign": _sign(sidereal_asc)["sign"],
-        "rashi_drishti_rule": "Movable signs aspect fixed signs except adjacent; fixed signs aspect movable signs except adjacent; dual signs aspect other dual signs.",\n        "rashi_drishti": _jaimini_rashi_drishti(sidereal),
+        "rashi_drishti_rule": "Movable signs aspect fixed signs except adjacent; fixed signs aspect movable signs except adjacent; dual signs aspect other dual signs.",
+        "rashi_drishti": _jaimini_rashi_drishti(sidereal),
         "themes": ["roles", "relationships", "life-direction"],
     }
     annual_jd = _annual_solar_return(swe, positions["Sun"]["longitude"], int(target_year))
