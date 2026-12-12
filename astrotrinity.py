@@ -1242,7 +1242,7 @@ def run_android():
             ))
             self.comparative_fields = {}
             fields = [
-                ("full_name", "Full name (for name numerology)", ""),
+                ("full_name", "Full name in Roman letters (for name numerology)", ""),
                 ("birth_date", "Birth date YYYY-MM-DD", ""),
                 ("birth_time", "Birth time HH:MM:SS (seconds required)", ""),
                 ("timezone", "IANA timezone e.g. Asia/Kolkata", "Asia/Kolkata"),
