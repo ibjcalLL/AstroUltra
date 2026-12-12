@@ -31,6 +31,12 @@ class ComparativeEngineTests(unittest.TestCase):
         self.assertEqual(len(results), 5)
         self.assertEqual(len(results[-1]["grid"]), 3)
 
+    def test_master_life_path_and_indian_root_numbers_are_distinguished(self):
+        results = _numerology("Asha Sharma", "1982-11-29")
+        self.assertEqual(results[2]["life_path"], 33)
+        self.assertEqual(results[3]["mulank"], 2)
+        self.assertEqual(results[3]["bhagyank"], 6)
+
     def test_palmistry_returns_five_traditional_methods(self):
         results = _palmistry({
             "hand_shape":"air","finger_length":"long","thumb_style":"balanced",
