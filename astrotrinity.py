@@ -663,7 +663,7 @@ def run_server():
             }
         }
 
-    host = os.getenv("ASTRO_API_HOST", "0.0.0.0")
+    host = os.getenv("ASTRO_API_HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
 
     uvicorn.run(app, host=host, port=port)
