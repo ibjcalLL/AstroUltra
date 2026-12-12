@@ -16,12 +16,13 @@ class ComparativeRequest(BaseModel):
     fold: int = Field(default=0, ge=0, le=1)
     palmistry: dict = Field(default_factory=dict)
 
-def create_comparative_router(validate_customer_session):
+def create_comparative_router(validate_customer_session, require_premium=None):
     router = APIRouter(prefix="/comparative", tags=["comparative readings"])
 
     def authorize(authorization):
         try:
-            validate_customer_session(authorization)
+            _, customer = validate_customer_session(authorization)
+            return int(customer["customer_id"])
         except PermissionError as exc:
             raise HTTPException(status_code=401, detail="Customer authentication required.") from exc
 
@@ -58,7 +59,9 @@ def create_comparative_router(validate_customer_session):
 
     @router.post("/reading")
     def reading(data: ComparativeRequest, authorization: str = Header(default="")):
-        authorize(authorization)
+        customer_id = authorize(authorization)
+        if require_premium is not None:
+            require_premium(customer_id)
         try:
             return comparative_reading(data.dict())
         except ValueError as exc:
