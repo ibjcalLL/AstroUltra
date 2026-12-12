@@ -401,9 +401,14 @@ def create_billing_router(validate_customer_session):
         signature: str = Header(default="", alias="X-Razorpay-Signature"),
         event_id: str = Header(default="", alias="x-razorpay-event-id"),
     ):
-        raw_body = await request.body()
-        if len(raw_body) > 1024 * 1024:
-            raise HTTPException(status_code=413, detail="Webhook payload too large.")
+        chunks = []
+        body_size = 0
+        async for chunk in request.stream():
+            body_size += len(chunk)
+            if body_size > 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Webhook payload too large.")
+            chunks.append(chunk)
+        raw_body = b"".join(chunks)
         if not _webhook_signature_valid(raw_body, signature):
             raise HTTPException(status_code=401, detail="Invalid webhook signature.")
         if not event_id or len(event_id) > 200:
