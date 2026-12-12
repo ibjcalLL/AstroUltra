@@ -34,12 +34,12 @@ def _build_faqs():
         for variant in range(10):
             records.append({
                 "id": "faq-%03d" % (topic_index * 10 + variant + 1),
-                "category": topic["en"],
+                "category": topic[0],
                 "questions": {
-                    lang: QUESTION_TEMPLATES[lang][variant].format(t=topic[{"en": "en", "bn": "bn", "hi": "hi"}[lang]])
+                    lang: QUESTION_TEMPLATES[lang][variant].format(t=topic[{"en": 0, "bn": 1, "hi": 2}[lang]])
                     for lang in LANGUAGES
                 },
-                "answers": {lang: topic["answer_" + lang] for lang in LANGUAGES},
+                "answers": {lang: topic[3 + {"en": 0, "bn": 1, "hi": 2}[lang]] for lang in LANGUAGES},
                 "source": "curated"
             })
     return records
