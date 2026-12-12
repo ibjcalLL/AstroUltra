@@ -2011,16 +2011,27 @@ def run_android():
             self._set_status("Secure checkout session created. Complete payment in Razorpay, then return here and refresh access.")
         
         def _open_premium_checkout(self, *_):
-            import webbrowser
             url = getattr(self, "pending_checkout_url", "")
             if not url:
                 self._set_status("No active checkout session. Create a new order first.")
                 return
             try:
+                from jnius import autoclass
+                PythonActivity = autoclass("org.kivy.android.PythonActivity")
+                Intent = autoclass("android.content.Intent")
+                Uri = autoclass("android.net.Uri")
+                intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                PythonActivity.mActivity.startActivity(intent)
+                self._set_status("Checkout opened in your browser. Complete payment there, then return to AstroUltra.")
+                return
+            except Exception:
+                pass
+            try:
+                import webbrowser
                 opened = webbrowser.open(url)
                 self._set_status(
                     "Checkout opened in your browser. Complete payment there, then return to AstroUltra."
-                    if opened else "Could not open the browser automatically. Use the secure checkout link from the order screen."
+                    if opened else "Could not open the browser automatically. Please retry on a device with a browser installed."
                 )
             except Exception:
                 self._set_status("Could not open the browser. Please retry or use another supported device.")
