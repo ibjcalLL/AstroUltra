@@ -19,8 +19,12 @@
 
 All routes require a valid customer bearer session. Reminder and consultation records are scoped to the authenticated customer. Valid timezone names are IANA identifiers such as `Asia/Kolkata`. Reminder weekdays use 0=Monday through 6=Sunday.
 
-## Alert delivery limitation
-The mobile client checks the due-alert endpoint every 30 seconds while the app is active and attempts to display a local notification through Plyer. OS notification permission and device settings apply. This is not a guaranteed background alarm: force-stopping the app, aggressive battery optimization, or missing notification permission can prevent delivery. A production-grade background alarm requires native Android exact-alarm scheduling and runtime permission handling, which is a separate release task.
+## Android background alert delivery (Stage 15)
+Android builds use a native AlarmManager receiver. When a signed-in customer opens or refreshes the wellness dashboard, enabled reminders are synchronized into private on-device preferences and scheduled locally. The receiver posts the notification, schedules the next selected weekday, and supports a 10-minute snooze action. A boot/time/time-zone receiver reloads the stored schedule and recalculates upcoming alarms.
+
+The app requests notification permission and opens Android's exact-alarm settings when needed. On Android 12+ exact alarms may require user approval; if approval is absent, the native scheduler uses an inexact idle-capable fallback and clearly reports that timing may be deferred. Android battery controls and force-stop behavior remain OS-controlled: force-stopping the app can prevent alarms until the user launches it again. Exact delivery, reboot recovery and OEM battery behavior must be validated on physical devices for each supported Android version before commercial release.
+
+Reminder titles, types, times, weekdays, timezone and duration are stored only in the app's private SharedPreferences for native delivery. The cloud account remains the source of truth; dashboard refresh resynchronizes schedules. Account deletion clears the local native schedule.
 
 ## Music and consultation
 AstroUltra stores only a user-supplied HTTPS music link and opens it externally; it does not stream, host or license music. Consultation submissions are requests, not confirmed bookings. Staff must confirm availability separately.
