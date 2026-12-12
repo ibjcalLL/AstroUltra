@@ -496,7 +496,7 @@ def run_server():
     app.include_router(create_customer_router())
     app.include_router(create_customer_profile_router(_validate_customer_session))
 
-    from billing import create_billing_router
+    from billing import create_billing_router, require_customer_entitlement
     from billing_admin import create_billing_admin_router
     app.include_router(create_billing_router(_validate_customer_session))
     app.include_router(create_billing_admin_router(validate_admin_session))
@@ -505,13 +505,13 @@ def run_server():
         create_destini_customer_router,
         create_destini_admin_router,
     )
-    app.include_router(create_destini_customer_router(_validate_customer_session))
+    app.include_router(create_destini_customer_router(_validate_customer_session, require_customer_entitlement))
     app.include_router(create_destini_admin_router(validate_admin_session))
     from wellness import create_wellness_router, create_wellness_admin_router
     app.include_router(create_wellness_router(_validate_customer_session))
     app.include_router(create_wellness_admin_router(validate_admin_session))
     from comparative_api import create_comparative_router
-    app.include_router(create_comparative_router(_validate_customer_session))
+    app.include_router(create_comparative_router(_validate_customer_session, require_customer_entitlement))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
