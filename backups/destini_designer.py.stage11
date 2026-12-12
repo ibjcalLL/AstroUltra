@@ -91,6 +91,8 @@ class DestiniDesigner:
             left, right = _tokens(clean), _tokens(candidate)
             overlap = len(left & right) / max(1, len(left | right))
             score = max(ratio, overlap)
+            if not (left & right):
+                score *= 0.35
             if clean in candidate or candidate in clean:
                 score = max(score, 0.82)
             candidates.append((score, item))
@@ -102,7 +104,7 @@ class DestiniDesigner:
             candidates.append((score, item))
         candidates.sort(key=lambda pair: pair[0], reverse=True)
         best_score, best = candidates[0] if candidates else (0, None)
-        if best and best_score >= 0.22:
+        if best and best_score >= 0.32:
             return {
                 "matched": True, "score": round(best_score, 3),
                 "answer": best["answers"][language],
