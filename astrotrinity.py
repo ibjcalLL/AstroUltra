@@ -1593,6 +1593,7 @@ def run_android():
                 return
             self._set_status("Cloud FAQ moderation updated.")
             self._admin_load_cloud_destini_pending()
+            self._admin_load_destini_audit()
 
         def _destini_select_pending(self, item):
             self.destini_pending_selected_id = item["id"]
