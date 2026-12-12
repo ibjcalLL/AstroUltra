@@ -28,6 +28,7 @@ class DestiniCloudTests(unittest.TestCase):
         self.delete_conversation = next(r.endpoint for r in self.customer_router.routes if r.path.endswith("/{conversation_id}") and r.methods == {"DELETE"})
         self.pending = next(r.endpoint for r in self.admin_router.routes if r.path == "/admin/destini/pending")
         self.review = next(r.endpoint for r in self.admin_router.routes if r.path.endswith("/review"))
+        self.audit = next(r.endpoint for r in self.admin_router.routes if r.path == "/admin/destini/audit")
 
     def tearDown(self):
         self.env.stop()
@@ -109,6 +110,24 @@ class DestiniCloudTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             endpoint("pending", 20, "Bearer invalid")
         self.assertEqual(raised.exception.status_code, 401)
+
+    def test_moderation_actions_are_audited(self):
+        with destini_cloud._db() as db:
+            cursor = db.execute("INSERT INTO destini_pending(question, language, created) VALUES ('audit me', 'en', 1)")
+            pending_id = cursor.lastrowid
+        self.review(pending_id, destini_cloud.FAQReviewRequest(decision='reject', note='Not appropriate'), 'Bearer admin')
+        entries = self.audit(20, 'Bearer admin')['items']
+        self.assertEqual(entries[0]['pending_id'], pending_id)
+        self.assertEqual(entries[0]['decision'], 'reject')
+
+    def test_account_privacy_cleanup_removes_customer_cloud_data(self):
+        with patch.object(destini_cloud, '_call_llm', return_value='Answer'):
+            self.chat(destini_cloud.ChatRequest(message='A private question about a rare comet'), 'Bearer customer')
+        destini_cloud.purge_customer_data(7)
+        self.assertEqual(self.conversations('Bearer customer')['items'], [])
+        with destini_cloud._db() as db:
+            pending = db.execute('SELECT COUNT(*) FROM destini_pending WHERE customer_id=7').fetchone()[0]
+        self.assertEqual(pending, 0)
 
     def test_customer_can_delete_own_cloud_conversation(self):
         with patch.object(destini_cloud, "_call_llm", return_value="Answer"):
