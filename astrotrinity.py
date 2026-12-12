@@ -1319,6 +1319,10 @@ def run_android():
                 "Yoga & Meditation", "Build routines and request a consultation.",
                 "wellness_dashboard", False
             )
+            self._feature_tile(
+                "Premium Membership", "Compare server-configured plans and view your active access.",
+                "premium"
+            )
             self.page.add_widget(self._button("Back to my dashboard", lambda *_: self.show_page("dashboard"), False))
 
 
