@@ -116,3 +116,12 @@ New stories are saved as drafts and are not visible to public readers until an a
 Configure `FOLK_MYTHS_DB_PATH` to a persistent shared database file in production (or use the protected `ASTRO_DATA_DIR` default). Back up this database separately from source control. The starter catalogue is seeded once when the CMS database is first initialized. Public APIs expose published entries only; all editorial operations require the existing Admin password + email OTP session.
 
 See `docs/FOLKLORE_LIBRARY_CMS.md` for API routes, data fields, operational notes and editorial safeguards.
+
+
+## Stage 18: cloud-connected folklore reader
+
+The mobile **Explore your Curiosity** screen now attempts to load the published catalogue from the public `/folk/stories` API using the configured `ASTRO_API_BASE_URL` (or the API address already used by a signed-in session). It sends search, region, genre, page and reader-language filters to the server. If the cloud service is not configured or reachable, the 25-entry offline starter catalogue remains available.
+
+Story titles open a dedicated detail screen. Readers can switch between English, Bengali and Hindi from both the catalogue and detail view. The public detail endpoint returns localized display fields and falls back to English for untranslated content. Public reader calls do not require a customer login.
+
+Set `ASTRO_API_BASE_URL` to the production HTTPS API endpoint to enable cloud reading for guest and signed-in users. The backend must use durable shared storage for editorial content; publishing a draft makes it available to all clients on their next catalogue refresh. This stage does not auto-translate stories: administrators must supply and review Bengali/Hindi translations.
