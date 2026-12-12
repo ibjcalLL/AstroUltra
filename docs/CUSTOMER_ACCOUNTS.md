@@ -87,3 +87,12 @@ Super-admin management endpoints are protected by the existing administrator ses
 - GET `/admin/customer-audit` returns management events, optionally filtered by customer ID.
 
 Stage 3 adds an additive SQLite migration for profile fields and a dedicated customer-management audit table. The current administrator authentication model has one `super_admin` role with explicit customer-read, customer-manage, and audit-read permissions. It does not yet create staff accounts or expose delegated staff roles. This does not replace external IP rate limiting, HTTPS, monitoring, privacy/legal workflows, or a production database migration/backup plan.
+
+
+## Stage 4: customer app interface
+
+The Kivy client now includes account registration, email verification, sign-in, an in-memory authenticated session, a customer dashboard, profile editing, sign-out, and guest numerology tools. It calls the existing customer API through the standard-library `customer_api.py` client.
+
+Set `ASTRO_API_BASE_URL` to the public HTTPS API origin, or enter it on the sign-in/registration screen. Plain HTTP is accepted only for localhost development. Android builds request the INTERNET permission. The access token is kept in app memory and is not written to disk; closing the app therefore requires the customer to sign in again. Password recovery and account deletion are not yet exposed in the Kivy screens.
+
+The UI is an initial functional integration, not a final store-ready design. Test it on target Android devices and desktop platforms, including network failure, email verification, and session expiry, before release.
