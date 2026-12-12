@@ -92,6 +92,16 @@ def init_destini_cloud_db():
             customer_id INTEGER NOT NULL,
             created INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS destini_admin_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            reviewer TEXT NOT NULL,
+            pending_id INTEGER NOT NULL,
+            decision TEXT NOT NULL,
+            created INTEGER NOT NULL,
+            note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_destini_admin_audit_created
+        ON destini_admin_audit(created);
         CREATE INDEX IF NOT EXISTS idx_destini_rate_customer
         ON destini_rate_limits(customer_id, created);
         """)
@@ -264,11 +274,21 @@ def create_destini_customer_router(validate_customer_session):
             )
             db.execute("UPDATE destini_conversations SET updated=? WHERE id=?", (int(time.time()), conversation_id))
         if not _is_known_question(message, data.language):
+            review_now = int(time.time())
             with _db() as db:
-                db.execute(
-                    "INSERT INTO destini_pending(question, language, customer_id, created) VALUES (?, ?, ?, ?)",
-                    (message[:MAX_MESSAGE_LENGTH], data.language, customer_id, int(time.time()))
-                )
+                duplicate = db.execute(
+                    "SELECT id FROM destini_pending WHERE customer_id=? AND question=? AND status='pending' LIMIT 1",
+                    (customer_id, message[:MAX_MESSAGE_LENGTH])
+                ).fetchone()
+                daily_count = db.execute(
+                    "SELECT COUNT(*) FROM destini_pending WHERE customer_id=? AND created>?",
+                    (customer_id, review_now - 86400)
+                ).fetchone()[0]
+                if not duplicate and daily_count < 20:
+                    db.execute(
+                        "INSERT INTO destini_pending(question, language, customer_id, created) VALUES (?, ?, ?, ?)",
+                        (message[:MAX_MESSAGE_LENGTH], data.language, customer_id, review_now)
+                    )
         return {"conversation_id": conversation_id, "answer": answer, "language": data.language}
 
     @router.get("/conversations")
@@ -365,6 +385,10 @@ def create_destini_admin_router(validate_admin_session):
                 "UPDATE destini_pending SET status=?, reviewed=?, reviewer='super_admin', review_note=? WHERE id=?",
                 ("approved" if data.decision == "approve" else "rejected", now, data.note.strip(), pending_id)
             )
+            db.execute(
+                "INSERT INTO destini_admin_audit(reviewer, pending_id, decision, created, note) VALUES ('super_admin', ?, ?, ?, ?)",
+                (pending_id, data.decision, now, data.note.strip())
+            )
         return {"status": "approved" if data.decision == "approve" else "rejected", "pending_id": pending_id}
 
     @router.get("/knowledge")
@@ -380,5 +404,15 @@ def create_destini_admin_router(validate_admin_session):
             "source": row["source"], "active": row["active"],
             "created": row["created"], "updated": row["updated"]
         } for row in rows]}
+
+    @router.get("/audit")
+    def audit(limit: int = Query(default=50, ge=1, le=200), authorization: str = Header(default="")):
+        authorize(authorization)
+        with _db() as db:
+            rows = db.execute(
+                "SELECT id, reviewer, pending_id, decision, created, note FROM destini_admin_audit ORDER BY created DESC LIMIT ?",
+                (limit,)
+            ).fetchall()
+        return {"items": [dict(row) for row in rows]}
 
     return router
