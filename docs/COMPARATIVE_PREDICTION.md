@@ -41,7 +41,7 @@ Name numerology currently maps A–Z Latin letters; enter a Romanized spelling f
 - Input format is local birth date YYYY-MM-DD and local time HH:MM:SS.
 - Supply an IANA timezone such as Asia/Kolkata, plus the birthplace latitude and longitude.
 - The backend converts the local timestamp to UTC and Julian Day while retaining one-second input resolution.
-- A sensitivity report compares the entered second with the next second and reports ascendant and planetary longitude shifts in arcseconds and any sign-boundary changes.
+- A sensitivity report compares the entered second with the next second and reports tropical/Lahiri ascendant changes, planetary longitude shifts in arcseconds, KP ascendant sub-lord changes, planetary KP sub-lord changes and any of the 12 cuspal sub-lord changes.
 - A one-second timestamp resolution is a computational feature. It does **not** mean that a future event can be predicted, or its occurrence verified, to one-second accuracy.
 - Nonexistent daylight-saving local times are rejected. Ambiguous DST wall times accept fold=0 or fold=1.
 
