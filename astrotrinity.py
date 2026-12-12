@@ -472,8 +472,19 @@ def run_server():
         title=APP_NAME + " API",
         version=APP_VERSION,
         docs_url=None,
-        redoc_url=None
+        redoc_url=None,
+        openapi_url=None
     )
+
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    from security_middleware import SecurityMiddleware
+    allowed_hosts = [item.strip() for item in os.getenv("ASTRO_ALLOWED_HOSTS", "").split(",") if item.strip()]
+    production = os.getenv("ASTRO_ENV", "").strip().lower() == "production"
+    if production and not allowed_hosts:
+        raise RuntimeError("ASTRO_ALLOWED_HOSTS must list exact API hostnames in production.")
+    if allowed_hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+    app.add_middleware(SecurityMiddleware)
 
     # Customer identity and administration remain separate from admin login.
     from customer_auth import create_customer_router, _validate_customer_session
