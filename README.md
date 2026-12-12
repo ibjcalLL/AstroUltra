@@ -30,3 +30,8 @@ python astrotrinity.py
 ## Customer profile and administration (Stage 3)
 
 Customer profile fields are available through `/customer/profile`. The super-admin API provides customer search, status management, session revocation, and a customer-management audit feed. See `docs/CUSTOMER_ACCOUNTS.md` for endpoint details. These APIs are backend foundations; the Kivy screens and delegated staff accounts are not yet implemented.
+
+
+## Customer app interface (Stage 4)
+
+The Kivy app now connects to customer registration, email verification, sign-in, profile, and logout APIs. Set `ASTRO_API_BASE_URL` to a public HTTPS API origin for deployed use. Customer access tokens remain in memory and are not persisted. See `docs/CUSTOMER_ACCOUNTS.md` for current scope and limitations.
