@@ -81,6 +81,8 @@ class ComparativeEngineTests(unittest.TestCase):
         self.assertEqual(len(report["palmistry_methods"]), 5)
         self.assertEqual(report["time_sensitivity"]["input_resolution_seconds"], 1)
         self.assertEqual(report["time_sensitivity"]["comparison_interval_seconds"], 1)
+        self.assertIn("kp_cuspal_sub_lord_changes", report["time_sensitivity"])
+        self.assertIn("lahiri_sidereal_ascendant_sign_changes", report["time_sensitivity"])
         self.assertTrue(report["calculation_notes"])
 
 if __name__ == "__main__":
