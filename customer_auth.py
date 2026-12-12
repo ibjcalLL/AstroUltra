@@ -517,10 +517,14 @@ def create_customer_router():
             db.execute("DELETE FROM customer_email_challenges WHERE customer_id = ?", (customer_id,))
             db.execute("DELETE FROM customer_sessions WHERE customer_id = ?", (customer_id,))
             # Retain audit history without retaining a direct customer foreign key.
-            db.execute(
-                "UPDATE customer_admin_audit SET customer_id = NULL, detail = 'account deleted' WHERE customer_id = ?",
-                (customer_id,)
-            )
+            audit_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'customer_admin_audit'"
+            ).fetchone()
+            if audit_table:
+                db.execute(
+                    "UPDATE customer_admin_audit SET customer_id = NULL, detail = 'account deleted' WHERE customer_id = ?",
+                    (customer_id,)
+                )
             db.execute("DELETE FROM customers WHERE id = ?", (customer_id,))
             db.execute("DELETE FROM customer_login_limits WHERE login_key = ?", (login_key,))
         return {"status": "account_deleted", "message": "Your account and active sessions have been deleted."}
