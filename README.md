@@ -105,3 +105,14 @@ Android builds include a native AlarmManager receiver for recurring Yoga, medita
 ## Stage 16: Explore your Curiosity
 
 A separate **Explore your Curiosity** dashboard introduces **Indian Folk and Regional Myths and Beliefs**. The starter collection has 25 entries across five genres: Sacred & Divine Legends; Love, Heroism & Epic Tales; Spirits & Supernatural Lore; Nature, Origins & Sacred Places; and Festivals, Rituals & Beliefs. The app displays five entries per page with genre filters and Previous/Next navigation. It is available from Home and the signed-in customer dashboard, and browsing works offline without sign-in. Descriptions are intentionally brief and identify regional context; folklore is presented as cultural tradition rather than verified supernatural fact. See docs/FOLK_MYTHS_EXPLORER.md.
+
+
+## Stage 17: searchable folklore library and moderated content publishing
+
+The **Explore your Curiosity** catalogue now supports offline text search and region/state filtering while retaining five stories per page and the five genre categories. The backend adds a persistent SQLite content library with public published-story endpoints and authenticated administrator endpoints for creating, editing, publishing, unpublishing and deleting entries.
+
+New stories are saved as drafts and are not visible to public readers until an administrator publishes them. The admin workspace includes a draft-entry form and publish/unpublish controls. Content supports English, Bengali and Hindi title/description fields; public API clients select `language=en|bn|hi`, with English fallback when a translation is not supplied.
+
+Configure `FOLK_MYTHS_DB_PATH` to a persistent shared database file in production (or use the protected `ASTRO_DATA_DIR` default). Back up this database separately from source control. The starter catalogue is seeded once when the CMS database is first initialized. Public APIs expose published entries only; all editorial operations require the existing Admin password + email OTP session.
+
+See `docs/FOLKLORE_LIBRARY_CMS.md` for API routes, data fields, operational notes and editorial safeguards.
