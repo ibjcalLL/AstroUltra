@@ -110,6 +110,15 @@ def init_billing_db():
             received INTEGER NOT NULL,
             processed INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS billing_refunds (
+            refund_id TEXT PRIMARY KEY,
+            payment_id TEXT NOT NULL,
+            amount_paise INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            created INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_billing_refunds_payment
+        ON billing_refunds(payment_id, status);
         CREATE TABLE IF NOT EXISTS billing_runtime_settings (
             setting_key TEXT PRIMARY KEY,
             setting_value TEXT NOT NULL,
@@ -464,6 +473,50 @@ def _verify_provider_payment(provider_payment):
     payment = _provider_request("GET", "/payments/" + quote(payment_id, safe=""))
     return payment
 
+def _apply_processed_refund(entity, now=None):
+    """Record each processed refund once; revoke access only after full cumulative refund."""
+    now = int(time.time()) if now is None else int(now)
+    refund_id = entity.get("id")
+    payment_id = entity.get("payment_id")
+    amount = int(entity.get("amount", 0))
+    status = entity.get("status", "processed")
+    if (not isinstance(refund_id, str) or not refund_id.startswith("rfnd_")
+            or not isinstance(payment_id, str) or not payment_id.startswith("pay_")
+            or amount <= 0 or status != "processed"):
+        return False
+    with _db() as db:
+        order = db.execute(
+            "SELECT * FROM billing_orders WHERE payment_id = ?", (payment_id,)
+        ).fetchone()
+        if not order:
+            return True
+        db.execute(
+            """INSERT OR IGNORE INTO billing_refunds
+               (refund_id, payment_id, amount_paise, status, created)
+               VALUES (?, ?, ?, 'processed', ?)""",
+            (refund_id, payment_id, amount, now)
+        )
+        refunded = db.execute(
+            """SELECT COALESCE(SUM(amount_paise), 0) AS total
+               FROM billing_refunds WHERE payment_id = ? AND status = 'processed'""",
+            (payment_id,)
+        ).fetchone()["total"]
+        if int(refunded) >= int(order["amount_paise"]):
+            db.execute(
+                "UPDATE billing_orders SET status = 'refunded', updated = ? WHERE id = ?",
+                (now, order["id"])
+            )
+            db.execute(
+                "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
+                (order["id"],)
+            )
+        else:
+            db.execute(
+                "UPDATE billing_orders SET status = 'partially_refunded', updated = ? WHERE id = ?",
+                (now, order["id"])
+            )
+    return True
+
 
 class CheckoutRequest(BaseModel):
     plan_id: str = Field(min_length=1, max_length=64)
@@ -606,25 +659,7 @@ def create_billing_router(validate_customer_session):
                 )
             elif event_type == "refund.processed":
                 entity = payload["payload"]["refund"]["entity"]
-                with _db() as db:
-                    order = db.execute(
-                        "SELECT * FROM billing_orders WHERE payment_id = ?",
-                        (entity["payment_id"],)
-                    ).fetchone()
-                    if order and int(entity.get("amount", 0)) >= order["amount_paise"]:
-                        db.execute(
-                            "UPDATE billing_orders SET status = 'refunded', updated = ? WHERE id = ?",
-                            (now, order["id"])
-                        )
-                        db.execute(
-                            "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
-                            (order["id"],)
-                        )
-                    elif order:
-                        db.execute(
-                            "UPDATE billing_orders SET status = 'partially_refunded', updated = ? WHERE id = ?",
-                            (now, order["id"])
-                        )
+                processed = _apply_processed_refund(entity, now=now)
         except (KeyError, TypeError, ValueError):
             processed = False
         with _db() as db:
