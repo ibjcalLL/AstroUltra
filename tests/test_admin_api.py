@@ -27,6 +27,34 @@ class AdminAPIClientTests(unittest.TestCase):
             {"challenge_id": "challenge-id", "code": "123456"}
         )
 
+    def test_payment_status_is_authenticated(self):
+        self.api.token = "session-token"
+        with patch.object(self.api, "request", return_value={"payments_enabled": False}) as request:
+            self.api.billing_status()
+        request.assert_called_once_with(
+            "/admin/billing/razorpay",
+            authenticated=True
+        )
+
+    def test_payment_activation_sends_explicit_live_confirmation(self):
+        self.api.token = "session-token"
+        with patch.object(self.api, "request", return_value={"payments_enabled": True}) as request:
+            self.api.set_billing_activation(True, True)
+        request.assert_called_once_with(
+            "/admin/billing/razorpay/activation",
+            {"enabled": True, "confirm_merchant_verified": True},
+            authenticated=True
+        )
+
+    def test_disabling_checkout_does_not_claim_live_verification(self):
+        self.api.token = "session-token"
+        with patch.object(self.api, "request", return_value={"payments_enabled": False}) as request:
+            self.api.set_billing_activation(False)
+        self.assertEqual(
+            request.call_args.args[1],
+            {"enabled": False, "confirm_merchant_verified": False}
+        )
+
     def test_logout_revokes_authenticated_admin_session(self):
         self.api.token = "session-token"
         with patch.object(self.api, "request", return_value={"status": "logged_out"}) as request:
