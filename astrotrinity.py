@@ -1439,6 +1439,17 @@ def run_android():
                     False
                 ))
             self.page.add_widget(self.destini_pending_box)
+            self.page.add_widget(self._label("Shared cloud moderation queue", dp(34), "14sp", (0.02, 0.48, 0.55, 1)))
+            self.destini_cloud_pending_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(5)
+            )
+            self.destini_cloud_pending_box.bind(
+                minimum_height=self.destini_cloud_pending_box.setter("height")
+            )
+            self.page.add_widget(self.destini_cloud_pending_box)
+            self.destini_cloud_pending_selected_id = None
+            if self.admin_api and self.admin_api.token:
+                self._admin_load_cloud_destini_pending()
             self.page.add_widget(self._label("Question in all three languages", dp(34), "14sp", self.GOLD))
             self.destini_train_q_en = self._input("Question · English")
             self.destini_train_q_bn = self._input("প্রশ্ন · বাংলা")
@@ -1457,9 +1468,68 @@ def run_android():
             self.page.add_widget(self._button("Approve and add to Destini knowledge", self._destini_save_training))
             self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
             self.page.add_widget(self._label(
-                "Training is manual: unanswered questions are suggestions, not trusted facts. Review the source and write all three answers before approval. Entries are stored locally on this device for now.",
+                "Training is moderated: review each shared question, verify its source, then approve or reject. Approved FAQs are stored centrally and synchronize across signed-in devices.",
                 dp(80), "11sp"
             ))
+
+        def _admin_load_cloud_destini_pending(self):
+            if not self.admin_api or not self.admin_api.token:
+                return
+            self._run_async(
+                lambda: self.admin_api.destini_pending("pending", 50),
+                self._admin_cloud_destini_pending_loaded
+            )
+
+        def _admin_cloud_destini_pending_loaded(self, result, error):
+            if error:
+                self._set_status("Cloud moderation queue unavailable: " + str(error))
+                return
+            self.destini_cloud_pending_box.clear_widgets()
+            items = result.get("items", [])
+            self.destini_cloud_pending_box.add_widget(self._label(
+                str(len(items)) + " shared question(s) awaiting moderation.",
+                dp(32), "12sp", (0.02, 0.48, 0.55, 1)
+            ))
+            for item in items:
+                row = BoxLayout(
+                    orientation="horizontal", size_hint_y=None,
+                    height=dp(48), spacing=dp(5)
+                )
+                row.add_widget(self._button(
+                    "[" + item["language"].upper() + "] " + item["question"][:90],
+                    lambda *_args, selected=item: self._destini_select_cloud_pending(selected),
+                    False
+                ))
+                reject = self._button(
+                    "Reject", lambda *_args, selected=item: self._destini_reject_cloud_pending(selected["id"]),
+                    False
+                )
+                reject.background_color = (0.62, 0.22, 0.40, 1)
+                row.add_widget(reject)
+                self.destini_cloud_pending_box.add_widget(row)
+
+        def _destini_select_cloud_pending(self, item):
+            self.destini_cloud_pending_selected_id = int(item["id"])
+            self.destini_pending_selected_id = None
+            target = {"en": self.destini_train_q_en, "bn": self.destini_train_q_bn, "hi": self.destini_train_q_hi}.get(item["language"], self.destini_train_q_en)
+            target.text = item["question"]
+            self._set_status("Shared question selected. Complete all translations and answers before approving.")
+
+        def _destini_reject_cloud_pending(self, pending_id):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Administrator sign-in required.")
+                return
+            self._run_async(
+                lambda: self.admin_api.review_destini_question(pending_id, "reject", note="Rejected by administrator"),
+                self._destini_cloud_review_complete
+            )
+
+        def _destini_cloud_review_complete(self, result, error):
+            if error:
+                self._set_status("Moderation action failed: " + str(error))
+                return
+            self._set_status("Cloud FAQ moderation updated.")
+            self._admin_load_cloud_destini_pending()
 
         def _destini_select_pending(self, item):
             self.destini_pending_selected_id = item["id"]
@@ -1482,6 +1552,19 @@ def run_android():
                 "bn": self.destini_train_a_bn.text,
                 "hi": self.destini_train_a_hi.text
             }
+            if self.destini_cloud_pending_selected_id is not None:
+                if not self.admin_api or not self.admin_api.token:
+                    self._set_status("Administrator sign-in required.")
+                    return
+                self._run_async(
+                    lambda: self.admin_api.review_destini_question(
+                        self.destini_cloud_pending_selected_id,
+                        "approve", questions, answers
+                    ),
+                    self._destini_cloud_review_complete
+                )
+                self.destini_cloud_pending_selected_id = None
+                return
             try:
                 self.destini.add_custom_faq(
                     questions, answers, self.destini_pending_selected_id
@@ -1489,7 +1572,7 @@ def run_android():
             except ValueError as exc:
                 self._set_status(str(exc))
                 return
-            self._set_status("Approved FAQ added to Destini Designer.")
+            self._set_status("Approved FAQ added to local guest knowledge.")
             self.show_page("admin_bot_training")
 
         def _admin_customers_page(self):
