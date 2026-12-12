@@ -1,3 +1,4 @@
+
 name: AstroTrinity Ultra V8 Android Build
 
 on:
@@ -21,18 +22,22 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
+
+      - name: Check Python syntax
+        run: |
+          python -m py_compile astrotrinity.py
 
       - name: Install system dependencies
         run: |
@@ -48,7 +53,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.buildozer
-          key: buildozer-global-${{ runner.os }}-ndk25b-api34
+          key: buildozer-global-${{ runner.os }}-python311-ndk25b-api34
 
       - name: Install Buildozer
         run: |
@@ -59,7 +64,7 @@ jobs:
         run: |
           cp astrotrinity.py main.py
 
-          cat << 'SPEC' > buildozer.spec
+          cat > buildozer.spec <<'SPEC'
           [app]
           title = AstroTrinity Ultra
           package.name = astrotrinityultra
@@ -82,7 +87,6 @@ jobs:
           log_level = 2
           warn_on_root = 0
           SPEC
-          sed -i 's/^[[:space:]]*//' buildozer.spec
 
       - name: Build Android debug APK
         run: |
