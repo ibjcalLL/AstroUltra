@@ -449,8 +449,10 @@ def _palmistry(observations):
         if obs.get(field) is not None and not str(obs.get(field)).strip():
             obs.pop(field, None)
         value = obs.get(field)
-        if value is not None and str(value).lower() not in allowed:
-            raise ValueError("Invalid palmistry observation for " + field + ".")
+        if value is not None:
+            obs[field] = str(value).lower()
+            if obs[field] not in allowed:
+                raise ValueError("Invalid palmistry observation for " + field + ".")
     mounts_allowed = {"low", "balanced", "prominent"}
     lines_allowed = {"faint", "clear", "deep", "chained", "broken", "curved", "straight"}
     mounts = obs.get("mounts", {})
@@ -459,6 +461,8 @@ def _palmistry(observations):
         raise ValueError("Palmistry mounts and lines must be objects.")
     if any(str(k).lower() not in {"jupiter","saturn","apollo","sun","mercury","venus","moon","upper_mars","lower_mars","mars"} for k in mounts):
         raise ValueError("Use recognized palm mount names.")
+    mounts = {str(k): str(v).lower() for k, v in mounts.items()}
+    lines = {str(k): str(v).lower() for k, v in lines.items()}
     if any(v not in mounts_allowed for v in mounts.values()):
         raise ValueError("Mount values must be low, balanced or prominent.")
     if any(str(k).lower() not in {"heart","head","life","fate","sun","apollo","mercury","health","travel","relationship","marriage"} for k in lines):
