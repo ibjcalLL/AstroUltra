@@ -99,3 +99,9 @@ class AdminAPI(CustomerAPI):
 
     def destini_knowledge(self):
         return self.request("/admin/destini/knowledge", authenticated=True)
+
+    def destini_audit(self, limit=50):
+        return self.request(
+            "/admin/destini/audit?limit=" + str(max(1, min(int(limit), 200))),
+            authenticated=True
+        )
