@@ -43,7 +43,10 @@ def normalize_reminders(reminders):
 
 
 def _android_activity():
-    from kivy.utils import platform
+    try:
+        from kivy.utils import platform
+    except ImportError:
+        return None
     if platform != "android":
         return None
     from jnius import autoclass
