@@ -385,6 +385,23 @@ def _chaldean_name(name):
                 break
     return {"value": _reduce_number(total), "compound": total}
 
+def _number_symbolism(value):
+    meanings = {
+        1: "initiative, independence and beginnings",
+        2: "cooperation, sensitivity and balance",
+        3: "expression, learning and creativity",
+        4: "structure, patience and practical effort",
+        5: "adaptability, movement and curiosity",
+        6: "responsibility, care and harmony",
+        7: "reflection, study and inner inquiry",
+        8: "organization, ambition and material management",
+        9: "completion, compassion and broad perspective",
+        11: "inspiration and heightened sensitivity (master-number tradition)",
+        22: "large-scale building and practical vision (master-number tradition)",
+        33: "service, teaching and compassion (master-number tradition)",
+    }
+    return meanings.get(int(value), "traditional number symbolism")
+
 def _numerology(full_name, birth_date):
     digits = [int(ch) for ch in birth_date if ch.isdigit()]
     day = int(birth_date[8:10])
@@ -399,13 +416,18 @@ def _numerology(full_name, birth_date):
             grid[str(digit)] += 1
     return [
         {"method": "Pythagorean Name Numerology", "name_number": pyth["value"],
-         "compound_number": pyth["compound"], "themes": ["expression", "communication"]},
+         "compound_number": pyth["compound"], "traditional_reading": _number_symbolism(pyth["value"]),
+         "themes": ["expression", "communication"]},
         {"method": "Chaldean Name Numerology", "name_number": chald["value"],
-         "compound_number": chald["compound"], "themes": ["name-vibration", "traditional-number-symbolism"]},
+         "compound_number": chald["compound"], "traditional_reading": _number_symbolism(chald["value"]),
+         "themes": ["name-vibration", "traditional-number-symbolism"]},
         {"method": "Pythagorean Life Path", "life_path": bhagyank,
+         "traditional_reading": _number_symbolism(bhagyank),
          "themes": ["life-direction", "personal-cycle"]},
         {"method": "Indian/Vedic Mulank and Bhagyank", "mulank": mulank,
-         "bhagyank": bhagyank, "themes": ["birth-number", "destiny-number"]},
+         "bhagyank": bhagyank, "mulank_reading": _number_symbolism(mulank),
+         "bhagyank_reading": _number_symbolism(bhagyank),
+         "themes": ["birth-number", "destiny-number"]},
         {"method": "Lo Shu Birth Grid", "grid": [
             [grid["4"], grid["9"], grid["2"]],
             [grid["3"], grid["5"], grid["7"]],
@@ -435,30 +457,84 @@ def _palmistry(observations):
     lines = obs.get("lines", {})
     if not isinstance(mounts, dict) or not isinstance(lines, dict):
         raise ValueError("Palmistry mounts and lines must be objects.")
+    if any(str(k).lower() not in {"jupiter","saturn","apollo","sun","mercury","venus","moon","upper_mars","lower_mars","mars"} for k in mounts):
+        raise ValueError("Use recognized palm mount names.")
     if any(v not in mounts_allowed for v in mounts.values()):
         raise ValueError("Mount values must be low, balanced or prominent.")
+    if any(str(k).lower() not in {"heart","head","life","fate","sun","apollo","mercury","health","travel","relationship","marriage"} for k in lines):
+        raise ValueError("Use recognized major/minor palm line names.")
     if any(v not in lines_allowed for v in lines.values()):
-        raise ValueError("Line values must be faint, clear, deep, chained, broken, curved or straight.")
-    readings = [
+        raise ValueError("Line values must be faint, clear, deep, chained, broken, curved, straight.")
+    hand_reading = {
+        "earth": "square palm and comparatively short fingers: practical, grounded symbolism",
+        "air": "square or rectangular palm and longer fingers: thoughtful, analytical symbolism",
+        "fire": "longer palm and shorter fingers: energetic, action-oriented symbolism",
+        "water": "long palm and longer fingers: sensitive, imaginative symbolism",
+    }
+    finger_reading = {
+        "short": "traditional symbolism of directness and preference for action",
+        "balanced": "traditional symbolism of proportion and moderation",
+        "long": "traditional symbolism of detail, observation and deliberation",
+    }
+    thumb_reading = {
+        "flexible": "traditional symbolism of adaptability and openness",
+        "balanced": "traditional symbolism of balanced will and judgement",
+        "firm": "traditional symbolism of resolve and persistence",
+    }
+    mount_meanings = {
+        "jupiter":"aspiration and leadership", "saturn":"discipline and responsibility",
+        "apollo":"creativity and appreciation", "sun":"creativity and recognition",
+        "mercury":"communication and adaptability", "venus":"affection and warmth",
+        "moon":"imagination and intuition", "mars":"courage and resilience",
+        "upper_mars":"composure under pressure", "lower_mars":"initiative and assertiveness",
+    }
+    level_meanings = {
+        "prominent":"more emphasized in traditional symbolism",
+        "balanced":"moderate or balanced emphasis in traditional symbolism",
+        "low":"less emphasized in traditional symbolism",
+    }
+    line_meanings = {
+        "clear":"traditionally read as a more direct or clearly expressed theme",
+        "deep":"traditionally read as concentrated emphasis",
+        "faint":"traditionally read as a subtle or less emphasized theme",
+        "chained":"traditionally read as varied or changeable expression",
+        "broken":"traditionally read as a symbolic transition, never a literal prediction",
+        "curved":"traditionally read as expressive or intuitive style",
+        "straight":"traditionally read as direct or practical style",
+    }
+    mount_readings = {
+        str(name): mount_meanings.get(str(name).lower(), "traditional palm symbolism") + "; " +
+                   level_meanings[level]
+        for name, level in mounts.items()
+    }
+    line_readings = {
+        str(name): line_meanings[level]
+        for name, level in lines.items()
+    }
+    major = {k:v for k,v in lines.items() if str(k).lower() in ("heart","head","life","fate")}
+    minor = {k:v for k,v in lines.items() if str(k).lower() not in ("heart","head","life","fate")}
+    return [
         {"method": "1. Elemental Hand Shape", "observation": obs.get("hand_shape", "not supplied"),
-         "traditional_reading": {"earth":"practical and grounded symbolism","air":"thoughtful and analytical symbolism",
-             "fire":"energetic and action-oriented symbolism","water":"sensitive and imaginative symbolism"}.get(obs.get("hand_shape"), "Provide a hand-shape observation."),
+         "traditional_reading": hand_reading.get(obs.get("hand_shape"), "Provide a hand-shape observation."),
          "themes": ["practicality"] if obs.get("hand_shape") == "earth" else ["analysis"] if obs.get("hand_shape") == "air" else ["initiative"] if obs.get("hand_shape") == "fire" else ["imagination"] if obs.get("hand_shape") == "water" else []},
         {"method": "2. Finger Proportions and Thumb", "finger_length": obs.get("finger_length", "not supplied"),
          "thumb_style": obs.get("thumb_style", "not supplied"),
-         "traditional_reading": "A traditional reading of proportion, flexibility and firmness; enter observations for a more specific interpretation.",
+         "finger_reading": finger_reading.get(obs.get("finger_length"), "No finger proportion supplied."),
+         "thumb_reading": thumb_reading.get(obs.get("thumb_style"), "No thumb observation supplied."),
          "themes": ["adaptability"] if obs.get("thumb_style") == "flexible" else ["resolve"] if obs.get("thumb_style") == "firm" else ["balance"]},
         {"method": "3. Mounts of the Palm", "mount_observations": mounts,
-         "traditional_reading": "Mounts are interpreted comparatively; prominent, balanced and low are descriptive labels, not measurements of ability.",
+         "traditional_readings": mount_readings,
+         "traditional_reading": "Mount prominence is interpreted symbolically, not as a measurement of ability.",
          "themes": ["motivation", "social-style"]},
-        {"method": "4. Major Lines (Heart, Head, Life, Fate)", "line_observations": {k:v for k,v in lines.items() if k.lower() in ("heart","head","life","fate")},
-         "traditional_reading": "Traditional symbolism only. The life line is not a lifespan or health indicator.",
+        {"method": "4. Major Lines (Heart, Head, Life, Fate)", "line_observations": major,
+         "traditional_readings": {k:line_readings[k] for k in major},
+         "traditional_reading": "The life line is not a lifespan or health indicator.",
          "themes": ["relationships", "thinking-style", "change"]},
-        {"method": "5. Minor Lines and Markings", "line_observations": {k:v for k,v in lines.items() if k.lower() not in ("heart","head","life","fate")},
-         "traditional_reading": "Minor-line interpretations vary widely among palmistry schools; missing observations are not treated as negative signs.",
+        {"method": "5. Minor Lines and Markings", "line_observations": minor,
+         "traditional_readings": {k:line_readings[k] for k in minor},
+         "traditional_reading": "Minor-line interpretations vary widely among palmistry schools; missing observations are not negative signs.",
          "themes": ["creativity", "communication"]},
     ]
-    return readings
 
 def _themes(astrology, kp, numerology, palmistry):
     groups = {
