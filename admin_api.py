@@ -119,3 +119,17 @@ class AdminAPI(CustomerAPI):
             {"status": status},
             authenticated=True
         )
+
+    def folk_stories(self):
+        return self.request("/admin/folk/stories", authenticated=True)
+
+    def save_folk_story(self, payload):
+        return self.request("/admin/folk/stories", payload, authenticated=True)
+
+    def set_folk_story_status(self, story_id, publish):
+        action = "publish" if publish else "unpublish"
+        return self.request(
+            "/admin/folk/stories/" + quote(str(story_id), safe="") + "/" + action,
+            {},
+            authenticated=True
+        )
