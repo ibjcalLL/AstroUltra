@@ -61,9 +61,11 @@ def sync_reminders(reminders):
     from jnius import autoclass
     scheduler = autoclass("org.astrotrinity.ultra.WellnessAlarmScheduler")
     scheduler.sync(activity, json.dumps(schedule, ensure_ascii=False))
+    exact = bool(scheduler.canScheduleExactAlarms(activity))
+    mode = "exact" if exact else "inexact fallback"
     return {
-        "supported": True, "count": len(schedule),
-        "message": "Android reminders synchronized: {} active.".format(len(schedule)),
+        "supported": True, "count": len(schedule), "exact": exact,
+        "message": "Android reminders synchronized: {} active ({})".format(len(schedule), mode),
     }
 
 
