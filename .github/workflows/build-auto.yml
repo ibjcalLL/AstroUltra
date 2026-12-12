@@ -21,16 +21,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -44,13 +44,13 @@ jobs:
             autoconf automake libtool pkg-config \
             zlib1g-dev libncurses-dev \
             libsqlite3-dev libbz2-dev libreadline-dev \
-            liblzma-dev libgdbm-dev tk-dev libgdbm-compat-dev \
+            liblzma-dev libgdbm-dev tk-dev \
             libltdl-dev libjpeg-dev libpng-dev \
             cmake gettext
 
       - name: Install Buildozer
         run: |
-          python -m pip install --upgrade pip setuptools wheel virtualenv
+          python -m pip install --upgrade pip "setuptools<68" wheel virtualenv
           python -m pip install "Cython==0.29.36" "buildozer==1.5.0"
           python -m pip install colorama appdirs pexpect
 
@@ -99,14 +99,27 @@ jobs:
           ANDROIDNDKVER: "r25b"
           ASTRO_EMAIL_API_URL: "https://astrotrinity-email-otp.onrender.com"
         run: |
-          buildozer android debug
+          set -x
+          buildozer android debug 2>&1 | tee build.log
+          echo "=== BUILD LOG TAIL ==="
+          tail -n 200 build.log
           echo "=== BIN ==="
           ls -lh bin/ || echo "No bin folder - build failed, check log above"
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v5
         with:
           name: AstroTrinity-Ultra-V8-Debug-APK
           path: bin/*.apk
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Build Log
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-log
+          path: build.log
           if-no-files-found: warn
           retention-days: 14
