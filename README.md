@@ -35,3 +35,8 @@ Customer profile fields are available through `/customer/profile`. The super-adm
 ## Customer app interface (Stage 4)
 
 The Kivy app now connects to customer registration, email verification, sign-in, profile, and logout APIs. Set `ASTRO_API_BASE_URL` to a public HTTPS API origin for deployed use. Customer access tokens remain in memory and are not persisted. See `docs/CUSTOMER_ACCOUNTS.md` for current scope and limitations.
+
+
+## Account lifecycle (Stage 5)
+
+Customer sign-in now links to password recovery and signed-in users can request permanent account deletion after confirming their current password. Password reset invalidates active sessions. See `docs/CUSTOMER_ACCOUNTS.md` for endpoint behavior and data-retention considerations.
