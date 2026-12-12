@@ -530,6 +530,12 @@ def create_customer_router():
                     "UPDATE customer_entitlements SET status = 'revoked' WHERE customer_id = ?",
                     (customer_id,)
                 )
+            # Purge customer-owned wellness schedules, preferences and consultation requests.
+            try:
+                from wellness import purge_customer_data as purge_wellness_data
+                purge_wellness_data(customer_id)
+            except ImportError:
+                pass
             # Purge customer-owned Destini cloud data as part of account deletion.
             try:
                 from destini_cloud import purge_customer_data
