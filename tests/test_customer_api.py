@@ -49,6 +49,21 @@ class CustomerAPITests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://api.example.com/customer/auth/login")
         self.assertIn(b'"email": "person@example.com"', request.data)
 
+    def test_billing_methods_use_authenticated_endpoints(self):
+        api = CustomerAPI("https://api.example.com", token="customer-token")
+        class Response:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, _limit): return self.body
+            def geturl(self): return "https://api.example.com/billing/checkout"
+        with patch("customer_api.urlopen", return_value=Response(b'{"provider_order_id":"order_123"}')) as mocked:
+            result = api.create_checkout("premium_monthly", "request-id-123456")
+        self.assertEqual(result["provider_order_id"], "order_123")
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.example.com/billing/checkout")
+        self.assertEqual(request.get_header("Authorization"), "Bearer customer-token")
+
     def test_cross_origin_redirect_is_rejected(self):
         api = CustomerAPI("https://api.example.com")
         class Response:
