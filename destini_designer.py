@@ -108,7 +108,7 @@ class DestiniDesigner:
                 "answer": best["answers"][language],
                 "category": best["category"],
                 "matched_question": best["questions"][language],
-                "suggestions": [item["questions"][language] for score, item in candidates[1:4]],
+                "suggestions": self._related_suggestions(best, language),
                 "queued": False
             }
         self.submit_question(question, language)
@@ -117,9 +117,25 @@ class DestiniDesigner:
             "suggestions": self.suggestions(language), "queued": True
         }
 
+    def _related_suggestions(self, matched, language="en", limit=4):
+        language = language if language in LANGUAGES else "en"
+        selected = []
+        seen = {matched.get("category")}
+        for item in CURATED_FAQS:
+            if item["category"] not in seen:
+                selected.append(item["questions"][language])
+                seen.add(item["category"])
+            if len(selected) >= max(1, min(limit, 8)):
+                break
+        return selected
+
     def suggestions(self, language="en", limit=5):
         language = language if language in LANGUAGES else "en"
-        return [item["questions"][language] for item in CURATED_FAQS[:max(1, min(limit, 10))]]
+        # One starter question per topic, rather than ten near-duplicates.
+        return [
+            item["questions"][language]
+            for item in CURATED_FAQS[::10][:max(1, min(limit, 10))]
+        ]
 
     def submit_question(self, question, language="en"):
         question = str(question or "").strip()[:500]
