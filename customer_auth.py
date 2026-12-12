@@ -329,6 +329,10 @@ class CustomerLoginRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     password: str = Field(min_length=1, max_length=256)
 
+class ResendVerificationRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+
+
 
 class ForgotPasswordRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
@@ -372,6 +376,32 @@ def create_customer_router():
             raise HTTPException(status_code=503, detail="Verification email could not be sent.")
         return {
             "status": "verification_sent",
+            "challenge_id": challenge_id,
+            "expires_in": CUSTOMER_OTP_TTL
+        }
+
+    @router.post("/resend-verification", status_code=202)
+    def resend_verification(data: ResendVerificationRequest):
+        try:
+            email = normalize_email(data.email)
+        except ValueError:
+            email = "invalid-" + hashlib.sha256(str(data.email).encode("utf-8")).hexdigest() + "@invalid.local"
+        with _db() as db:
+            customer = db.execute(
+                "SELECT id FROM customers WHERE email = ? AND email_verified = 0 AND status = 'active'",
+                (email,)
+            ).fetchone()
+        try:
+            challenge_id = _create_customer_challenge(
+                email, "verify", customer["id"] if customer else None,
+                deliver=bool(customer)
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=503, detail="Verification service is temporarily unavailable.")
+        return {
+            "status": "if_account_needs_verification_code_sent",
             "challenge_id": challenge_id,
             "expires_in": CUSTOMER_OTP_TTL
         }
