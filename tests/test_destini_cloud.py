@@ -40,6 +40,21 @@ class DestiniCloudTests(unittest.TestCase):
             count = db.execute("SELECT COUNT(*) FROM destini_faq WHERE source='curated'").fetchone()[0]
         self.assertEqual(count, 200)
 
+    def test_premium_gate_blocks_destini_chat_before_provider_call(self):
+        def deny_premium(customer_id):
+            self.assertEqual(customer_id, 7)
+            raise HTTPException(status_code=403, detail="Premium required.")
+        router = destini_cloud.create_destini_customer_router(
+            lambda token: ("hashed-token", {"customer_id": 7}),
+            require_premium=deny_premium,
+        )
+        endpoint = next(r.endpoint for r in router.routes if r.path == "/destini/chat")
+        with patch.object(destini_cloud, "_call_llm") as provider:
+            with self.assertRaises(HTTPException) as raised:
+                endpoint(destini_cloud.ChatRequest(message="Premium feature"), "Bearer customer")
+        self.assertEqual(raised.exception.status_code, 403)
+        provider.assert_not_called()
+
     def test_customer_chat_is_persisted_and_restorable(self):
         with patch.object(destini_cloud, "_call_llm", return_value="A thoughtful answer in English."):
             result = self.chat(
