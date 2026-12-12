@@ -47,6 +47,10 @@ def _db():
       timezone TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'requested', created INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS wellness_admin_audit (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, consultation_id TEXT NOT NULL,
+      action TEXT NOT NULL, created INTEGER NOT NULL
+    );
     """)
     return db
 
@@ -267,3 +271,63 @@ def purge_customer_data(customer_id):
         db.execute("DELETE FROM wellness_reminders WHERE customer_id=?", (int(customer_id),))
         db.execute("DELETE FROM wellness_preferences WHERE customer_id=?", (int(customer_id),))
         db.execute("DELETE FROM wellness_consultations WHERE customer_id=?", (int(customer_id),))
+
+
+class ConsultationReview(BaseModel):
+    status: str
+
+    @validator("status")
+    def valid_status(cls, value):
+        if value not in {"confirmed", "declined"}:
+            raise ValueError("Status must be confirmed or declined.")
+        return value
+
+
+def create_wellness_admin_router(validate_admin_session):
+    router = APIRouter(prefix="/admin/wellness", tags=["wellness-admin"])
+
+    def authorize(authorization):
+        try:
+            validate_admin_session(authorization)
+        except Exception:
+            raise HTTPException(status_code=401, detail="Administrator verification required.")
+
+    @router.get("/consultations")
+    def list_consultations(status: str = "requested", limit: int = 50,
+                           authorization: str = Header(default="")):
+        authorize(authorization)
+        if status not in {"requested", "confirmed", "declined", "all"}:
+            raise HTTPException(status_code=422, detail="Invalid consultation status.")
+        limit = max(1, min(int(limit), 100))
+        query = """SELECT id, customer_id, topic, preferred_date, preferred_time,
+                   timezone, notes, status, created
+                   FROM wellness_consultations"""
+        params = []
+        if status != "all":
+            query += " WHERE status=?"
+            params.append(status)
+        query += " ORDER BY created DESC LIMIT ?"
+        params.append(limit)
+        with _db() as db:
+            rows = db.execute(query, params).fetchall()
+        return {"consultations": [dict(row) for row in rows]}
+
+    @router.post("/consultations/{consultation_id}/review")
+    def review_consultation(consultation_id: str, data: ConsultationReview,
+                            authorization: str = Header(default="")):
+        authorize(authorization)
+        now = int(time.time())
+        with _db() as db:
+            result = db.execute(
+                "UPDATE wellness_consultations SET status=? WHERE id=?",
+                (data.status, consultation_id)
+            )
+            if not result.rowcount:
+                raise HTTPException(status_code=404, detail="Consultation request not found.")
+            db.execute(
+                "INSERT INTO wellness_admin_audit(consultation_id, action, created) VALUES (?, ?, ?)",
+                (consultation_id, data.status, now)
+            )
+        return {"status": data.status, "consultation_id": consultation_id}
+
+    return router
