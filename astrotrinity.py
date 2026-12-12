@@ -822,7 +822,6 @@ def run_android():
             remedy_footer.add_widget(mantra_footer)
             self.root_box.add_widget(remedy_footer)
             self._wellness_check_inflight = False
-            Clock.schedule_interval(self._poll_wellness_alerts, 30)
             self.show_page("home")
             return self.root_box
 
