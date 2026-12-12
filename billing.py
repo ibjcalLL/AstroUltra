@@ -133,6 +133,25 @@ def list_plans():
     return plans
 
 
+def customer_has_entitlement(customer_id, feature="premium", now=None):
+    """Return whether a customer currently holds a named feature entitlement."""
+    now = int(time.time()) if now is None else int(now)
+    with _db() as db:
+        row = db.execute(
+            """SELECT 1 FROM customer_entitlements
+               WHERE customer_id = ? AND feature = ? AND status = 'active'
+                 AND starts <= ? AND expires > ? LIMIT 1""",
+            (int(customer_id), str(feature), now, now)
+        ).fetchone()
+    return row is not None
+
+
+def require_customer_entitlement(customer_id, feature="premium"):
+    """Raise a safe API error when the requested paid feature is not active."""
+    if not customer_has_entitlement(customer_id, feature):
+        raise HTTPException(status_code=403, detail="This feature requires an active premium plan.")
+
+
 def _provider_credentials():
     key_id = os.getenv("RAZORPAY_KEY_ID", "").strip()
     key_secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
