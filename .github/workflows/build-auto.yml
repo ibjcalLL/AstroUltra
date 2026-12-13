@@ -61,10 +61,7 @@ jobs:
       - name: Install system build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \\
-            build-essential git zip unzip autoconf automake libtool \\
-            pkg-config cmake ccache zlib1g-dev libffi-dev libssl-dev \\
-            libncurses5-dev libncursesw5-dev libltdl-dev gettext
+          sudo apt-get install -y build-essential git zip unzip autoconf automake libtool pkg-config cmake ccache zlib1g-dev libffi-dev libssl-dev libncurses5-dev libncursesw5-dev libltdl-dev gettext
 
       - name: Verify app and Buildozer configuration
         run: |
