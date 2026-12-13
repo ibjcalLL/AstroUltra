@@ -24,3 +24,6 @@ android.accept_sdk_license = True
 android.permissions = INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, SCHEDULE_EXACT_ALARM
 android.add_src = android/src/main/java
 android.allow_backup = False
+
+# Keep Android manifest attributes out of extra XML injection; target API 33
+# retains Android's default cleartext-traffic blocking behavior.
