@@ -12,19 +12,27 @@ app = config["app"]
 if app.get("android.allow_backup", "").strip().lower() != "false":
     raise SystemExit("FAIL: Android application backup must be disabled")
 
-# Android 9/API 28 and later disable cleartext traffic by default unless
-# explicitly opted in. Keep the target at API 28+; do not inject malformed
-# application-manifest attributes through Buildozer's extra-XML mechanism.
 try:
     target_api = int(app.get("android.api", "0").strip())
+    min_api = int(app.get("android.minapi", "0").strip())
 except ValueError:
-    raise SystemExit("FAIL: Android target API must be a numeric value")
-if target_api < 28:
-    raise SystemExit("FAIL: Android target API must be 28+ for default cleartext blocking")
+    raise SystemExit("FAIL: Android API values must be numeric")
 
-# Validate the receiver snippet as XML and ensure both declarations are
-# explicitly non-exported. Integration into the generated application
-# manifest is a separate packaging step and is not claimed by this check.
+if target_api < 36:
+    raise SystemExit("FAIL: Android target API must be 36 or higher")
+if min_api != 31:
+    raise SystemExit("FAIL: This release is configured for Android 12+ (minimum API 31)")
+
+architectures = {
+    item.strip()
+    for item in app.get("android.archs", "").split(",")
+    if item.strip()
+}
+required_architectures = {"arm64-v8a", "armeabi-v7a"}
+if not required_architectures.issubset(architectures):
+    raise SystemExit("FAIL: Universal ARM APK must include arm64-v8a and armeabi-v7a")
+
+# Validate receiver XML and ensure both declarations are non-exported.
 receivers_path = ROOT / "android" / "extra_manifest.xml"
 if not receivers_path.is_file():
     raise SystemExit("FAIL: Wellness receiver declarations are missing")
@@ -49,6 +57,7 @@ for receiver in (
         raise SystemExit(f"FAIL: {receiver} must be explicitly non-exported")
 
 print("PASS: Android backup disabled")
-print(f"PASS: Android target API {target_api} uses platform cleartext-blocking default")
+print(f"PASS: target API {target_api}; minimum API {min_api} (Android 12+)")
+print("PASS: ARM universal configuration includes 64-bit and 32-bit ABIs")
 print("PASS: Wellness receiver XML is valid and both receivers are non-exported")
 print("NOTE: Receiver declarations still require integration into the generated application manifest.")
