@@ -46,7 +46,7 @@ For a deployed customer app, set `ASTRO_API_BASE_URL` to the public HTTPS API or
 
 ## Android build
 
-The Android entry point is `main.py`; Buildozer settings are in `buildozer.spec`. GitHub Actions workflow `.github/workflows/build-auto.yml` builds a debug APK for pull requests affecting Android/app build files, on the release branch, or by manual dispatch. A successful workflow uploads the APK as an artifact. A workflow definition is not proof that an APK has built; check the actual run and test the artifact on physical devices.
+The Android entry point is `main.py`; Buildozer settings are in `buildozer.spec`. AstroUltra v9.0.0 uses Kivy’s app-private `user_data_dir` for Android databases instead of relying on `Path.home()`. GitHub Actions workflow `.github/workflows/build-auto.yml` builds a debug APK for pull requests affecting Android/app build files, on configured release branches, or by manual dispatch. A successful workflow uploads the APK as an artifact. A workflow definition is not proof that an APK has built; check the actual run and test the artifact on physical devices.
 
 ## Deployment and configuration
 
