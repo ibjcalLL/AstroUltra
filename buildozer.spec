@@ -27,6 +27,7 @@ android.accept_sdk_license = True
 android.permissions = INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, SCHEDULE_EXACT_ALARM
 android.add_src = android/src/main/java
 android.allow_backup = False
+android.extra_manifest_application_arguments = android/extra_manifest.xml
 
 # Keep manifest attributes out of extra XML injection; cleartext traffic
 # remains disabled by Android's platform default.
