@@ -1,4 +1,4 @@
-"""Android entry point with private startup-crash diagnostics."""
+"""AstroUltra v9 Android entry point with private startup diagnostics."""
 import logging
 import os
 from pathlib import Path
@@ -14,10 +14,10 @@ def _record_startup_failure():
     sys.stderr.write("ASTROULTRA_STARTUP_FAILURE\n" + details + "\n")
     # Keep diagnostics inside app-private storage; never expose tokens or app data.
     try:
-        private_dir = Path(os.environ.get("ANDROID_PRIVATE") or Path.home())
+        private_dir = Path(os.environ.get("ANDROID_PRIVATE") or os.environ.get("ANDROID_APP_PATH") or Path.home())
         private_dir.mkdir(parents=True, exist_ok=True)
         log_path = private_dir / "astroultra-startup-error.txt"
-        log_path.write_text(details[-20000:], encoding="utf-8")
+        log_path.write_text("AstroUltra v9.0.0 startup diagnostic\n" + details[-20000:], encoding="utf-8")
     except Exception:
         _LOG.exception("Could not save private startup diagnostic.")
 
