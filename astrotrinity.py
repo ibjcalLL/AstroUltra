@@ -1,6 +1,6 @@
 
 """
-AstroTrinity Ultra — V8.0.0
+AstroTrinity Ultra — V9.0.0
 Single Python source:
   Desktop (macOS/Linux/Windows): python3 astrotrinity.py
   Android package: use this file as Buildozer's main.py entry point
@@ -41,7 +41,7 @@ from datetime import datetime
 from destini_designer import DestiniDesigner, LANGUAGES, LANGUAGE_NAMES
 
 APP_NAME = "AstroTrinity Ultra"
-APP_VERSION = "8.0.0"
+APP_VERSION = "9.0.0"
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
@@ -56,6 +56,16 @@ DATA_DIR = Path(os.getenv(
 )).expanduser()
 
 DB_PATH = os.getenv("ASTRO_DB_PATH", str(DATA_DIR / "auth.db"))
+
+def configure_app_data_directory(path):
+    """Use Android's app-private writable directory for local databases."""
+    global DATA_DIR, DB_PATH
+    directory = Path(path).expanduser()
+    directory.mkdir(parents=True, exist_ok=True)
+    DATA_DIR = directory
+    DB_PATH = str(directory / "auth.db")
+    return directory
+
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("astrotrinity")
@@ -754,6 +764,10 @@ def run_android():
             self.admin_challenge_id = ""
             self.challenge_id = ""
             self.customer_email = ""
+            if kivy_platform == "android":
+                # Path.home() is not a reliable writable app-data location on Android.
+                # Kivy provides the per-install sandbox directory via user_data_dir.
+                configure_app_data_directory(self.user_data_dir)
             self.destini = DestiniDesigner(DATA_DIR / "destini_designer.db")
             self.destini_language = "en"
             self.destini_conversation_id = ""
