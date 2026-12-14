@@ -68,6 +68,8 @@ jobs:
           test -f astrotrinity.py
           test -f main.py
           test -f android/extra_manifest.xml
+          grep -q WellnessAlarmReceiver android/extra_manifest.xml
+          grep -q WellnessBootReceiver android/extra_manifest.xml
           python - <<'PY'
           import configparser
           config = configparser.ConfigParser()
@@ -77,6 +79,7 @@ jobs:
           assert app.get("version") == "9.0.0", "Unexpected app version"
           assert app.get("android.api") == "36", "Expected stable target API 36"
           assert app.get("android.minapi") == "31", "Expected Android 12 minimum (API 31)"
+          assert app.get("android.extra_manifest_application_arguments") == "android/extra_manifest.xml", "Wellness receivers must be injected into the application manifest"
           archs = {x.strip() for x in app.get("android.archs", "").split(",")}
           assert {"arm64-v8a", "armeabi-v7a"}.issubset(archs), "Both ARM ABIs are required"
           assert "python3" in app.get("requirements", ""), "python3 requirement is required"
@@ -115,7 +118,9 @@ jobs:
           printf '%s\n' "$BADGING" | grep -q "versionName='9.0.0'"
           printf '%s\n' "$BADGING" | grep -q "arm64-v8a"
           printf '%s\n' "$BADGING" | grep -q "armeabi-v7a"
-          echo "PASS: APK minSdk=31, targetSdk=36, version=9.0.0, both ARM ABIs"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q WellnessAlarmReceiver
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q WellnessBootReceiver
+          echo "PASS: APK minSdk=31, targetSdk=36, version=9.0.0, both ARM ABIs, wellness receivers"
           ls -lh "$APK"
 
       - name: Upload APK
