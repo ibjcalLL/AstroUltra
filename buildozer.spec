@@ -10,7 +10,7 @@ source.dir = .
 source.include_exts = py,kv,png,jpg,atlas,xml
 source.exclude_dirs = .git,.buildozer,bin,backups,tests,docs,.github
 
-version = 8.0.3
+version = 9.0.0
 requirements = python3,kivy,plyer,pyjnius
 orientation = portrait
 fullscreen = 0
