@@ -9,6 +9,9 @@ if not config.read(ROOT / "buildozer.spec"):
     raise SystemExit("FAIL: buildozer.spec could not be read")
 
 app = config["app"]
+if app.get("version", "").strip() != "9.0.0":
+    raise SystemExit("FAIL: Android package version must be 9.0.0")
+
 if app.get("android.allow_backup", "").strip().lower() != "false":
     raise SystemExit("FAIL: Android application backup must be disabled")
 
