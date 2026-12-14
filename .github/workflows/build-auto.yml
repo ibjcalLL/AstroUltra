@@ -21,14 +21,13 @@ on:
 permissions:
   contents: read
 
-# One build per branch. Avoid duplicate push/PR runs cancelling each other.
 concurrency:
   group: astroultra-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   android-build:
-    name: Build debug APK
+    name: Build and inspect Android 12+ universal APK
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     env:
@@ -55,7 +54,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential git zip unzip autoconf automake libtool pkg-config cmake ccache zlib1g-dev libffi-dev libssl-dev libncurses5-dev libncursesw5-dev libltdl-dev gettext
 
-      - name: Verify app and Buildozer configuration
+      - name: Verify app and Android compatibility configuration
         run: |
           test -f astrotrinity.py
           test -f main.py
@@ -65,19 +64,18 @@ jobs:
           config = configparser.ConfigParser()
           if not config.read("buildozer.spec"):
               raise SystemExit("Could not read buildozer.spec")
-          for section in ("buildozer", "app"):
-              if not config.has_section(section):
-                  raise SystemExit(f"Missing [{section}] section in buildozer.spec")
           app = config["app"]
-          for key in ("title", "package.name", "package.domain", "source.dir", "requirements"):
-              if not app.get(key, "").strip():
-                  raise SystemExit(f"Missing app setting: {key}")
-          if "pyjnius" not in app.get("requirements", ""):
-              raise SystemExit("Android native alarm bridge requires pyjnius")
-          print("Buildozer configuration is structurally valid.")
+          assert app.get("version") == "8.0.3", "Unexpected app version"
+          assert app.get("android.api") == "36", "Expected stable target API 36"
+          assert app.get("android.minapi") == "31", "Expected Android 12 minimum (API 31)"
+          archs = {x.strip() for x in app.get("android.archs", "").split(",")}
+          assert {"arm64-v8a", "armeabi-v7a"}.issubset(archs), "Both ARM ABIs are required"
+          assert "python3" in app.get("requirements", ""), "python3 requirement is required"
+          assert "pyjnius" in app.get("requirements", ""), "pyjnius is required"
+          print("PASS: Android 12+; stable API 36 target; 32/64-bit ARM")
           PY
 
-      - name: Enforce Android security settings
+      - name: Enforce Android security and ABI settings
         run: python scripts/check_android_security.py
 
       - name: Install Buildozer
@@ -85,23 +83,34 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install buildozer==1.5.0 Cython==0.29.36 virtualenv
 
-      - name: Build debug APK
+      - name: Build universal debug APK
         shell: bash
         run: |
           set -o pipefail
           buildozer -v android debug 2>&1 | tee android-build.log
 
-      - name: Verify APK output
-        if: success()
+      - name: Verify APK manifest and included ABIs
+        shell: bash
         run: |
-          test -n "$(find bin -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          ls -lh bin/*.apk
+          set -euo pipefail
+          APK="$(find bin -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          AAPT="$(find "$HOME/.buildozer/android/platform/android-sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -q "sdkVersion:'31'"
+          printf '%s\n' "$BADGING" | grep -q "targetSdkVersion:'36'"
+          printf '%s\n' "$BADGING" | grep -q "versionName='8.0.3'"
+          printf '%s\n' "$BADGING" | grep -q "arm64-v8a"
+          printf '%s\n' "$BADGING" | grep -q "armeabi-v7a"
+          echo "PASS: APK minSdk=31, targetSdk=36, version=8.0.3, both ARM ABIs"
+          ls -lh "$APK"
 
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AstroUltra-Android-debug-APK
+          name: AstroUltra-Android-12-to-17-universal-v8.0.3
           path: bin/*.apk
           if-no-files-found: error
           retention-days: 30
