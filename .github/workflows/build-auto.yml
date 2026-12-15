@@ -19,6 +19,7 @@ on:
       - feature/stage-16-folk-myths-explorer
       - release/stage-19-commercial-readiness
       - feature/stage-23-premium-membership
+      - feature/stage-26-online-first-android
     paths:
       - "*.py"
       - "main.py"
@@ -26,6 +27,7 @@ on:
       - "android/**"
       - "android_alarm.py"
       - "scripts/**"
+      - "tests/**"
       - ".github/workflows/build-auto.yml"
 
 permissions:
@@ -99,6 +101,27 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "git+https://github.com/AndreMiras/buildozer.git@4edaffb1f7c9921fb36e611974606d2e11397449" Cython==0.29.36 virtualenv
 
+      # Patch Buildozer before any Android SDK operation. Otherwise its first
+      # update command selects unavailable preview Build Tools (38.0.0rc1).
+      - name: Exclude preview Android SDK Build Tools
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import buildozer.targets.android as android
+          source = Path(android.__file__)
+          content = source.read_text()
+          old = "            build_tools_versions.append(parse(version))"
+          new = (
+              "            if any(tag in version.lower() for tag in ('rc', 'alpha', 'beta', 'preview')):\n"
+              "                continue\n"
+              "            build_tools_versions.append(parse(version))"
+          )
+          if old not in content:
+              raise SystemExit("Buildozer Build Tools selection code changed; refusing an unsafe patch")
+          source.write_text(content.replace(old, new, 1))
+          print(f"Patched stable Build Tools selection in {source}")
+          PY
+
       # Prepare python-for-android, then disable optional OpenMP in libthorvg.
       # The pinned NDK does not expose the libomp path assumed by this upstream recipe.
       - name: Prepare python-for-android without optional OpenMP runtime
@@ -135,28 +158,6 @@ jobs:
               source = source.replace(old, new, 1)
           recipe.write_text(source)
           print("Patched libthorvg to build without optional OpenMP/libomp")
-          PY
-
-      # Google SDK metadata can advertise a newer preview (for example 38.0.0rc1)
-      # before stable Build Tools. Buildozer otherwise selects that preview and
-      # fails when sdkmanager cannot install it. Keep stable packages only.
-      - name: Exclude preview Android SDK Build Tools
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import buildozer.targets.android as android
-          source = Path(android.__file__)
-          content = source.read_text()
-          old = "            build_tools_versions.append(parse(version))"
-          new = (
-              "            if any(tag in version.lower() for tag in ('rc', 'alpha', 'beta', 'preview')):\n"
-              "                continue\n"
-              "            build_tools_versions.append(parse(version))"
-          )
-          if old not in content:
-              raise SystemExit("Buildozer Build Tools selection code changed; refusing an unsafe patch")
-          source.write_text(content.replace(old, new, 1))
-          print(f"Patched stable Build Tools selection in {source}")
           PY
 
       - name: Build universal debug APK
