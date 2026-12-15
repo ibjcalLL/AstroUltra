@@ -66,3 +66,23 @@ def list_stories(genre=None, page=1, page_size=5):
         "pages": pages,
         "genre": genre or "All genres",
     }
+
+
+
+def search_stories(query, limit=25):
+    """Search the bundled offline folklore index without requiring a network."""
+    needle = str(query or "").strip().casefold()
+    try:
+        limit = max(1, min(100, int(limit)))
+    except (TypeError, ValueError):
+        limit = 25
+    if not needle:
+        return list(STORIES[:limit])
+    matches = []
+    for item in STORIES:
+        searchable = " ".join(str(item.get(key, "")) for key in ("title", "region", "genre", "description"))
+        if needle in searchable.casefold():
+            matches.append(item)
+            if len(matches) >= limit:
+                break
+    return matches

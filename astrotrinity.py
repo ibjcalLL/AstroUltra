@@ -41,7 +41,7 @@ from datetime import datetime
 from destini_designer import DestiniDesigner, LANGUAGES, LANGUAGE_NAMES
 
 APP_NAME = "AstroTrinity Ultra"
-APP_VERSION = "9.0.0"
+APP_VERSION = "9.0.1"
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
@@ -761,6 +761,9 @@ def run_android():
             self.title = APP_NAME
             self.api = None
             self.admin_api = None
+            self.network_online = False
+            self.network_checked = False
+            self.current_page = "home"
             self.admin_challenge_id = ""
             self.challenge_id = ""
             self.customer_email = ""
@@ -864,7 +867,14 @@ def run_android():
             self.root_box.add_widget(remedy_footer)
             self._wellness_check_inflight = False
             self.show_page("home")
+            Clock.schedule_once(lambda _dt: self._refresh_network_state(), 0.25)
+            Clock.schedule_interval(lambda _dt: self._refresh_network_state(), 8)
             return self.root_box
+
+        def on_resume(self):
+            """Re-check connectivity whenever Android brings AstroUltra back."""
+            Clock.schedule_once(lambda _dt: self._refresh_network_state(), 0)
+            return True
 
         def _sync_header(self, widget, _value):
             self.header_rect.pos = widget.pos
@@ -956,6 +966,65 @@ def run_android():
         def _set_status(self, message):
             self.status.text = message
 
+        def _refresh_network_state(self, *_args):
+            """Use Android validated-network state, not just Wi-Fi/mobile toggles."""
+            try:
+                from connectivity import is_internet_available
+                online = bool(is_internet_available())
+            except Exception:
+                logger.exception("Connectivity check failed closed.")
+                online = False
+            was_checked = self.network_checked
+            was_online = self.network_online
+            self.network_checked = True
+            self.network_online = online
+            if online:
+                self._set_status("ONLINE · Internet connection verified.")
+                if was_checked and not was_online and self.current_page == "offline_search":
+                    self.show_page("home")
+            else:
+                self._set_status("OFFLINE · Internet required. Limited offline search is available.")
+                if self.current_page != "offline_search":
+                    self.show_page("offline_search")
+
+        def _offline_search_page(self):
+            from folk_myths import search_stories
+            self._add_title("Offline search", "Limited offline mode · only information bundled with this app is searchable.")
+            self.page.add_widget(self._label(
+                "Connect to the internet to use accounts, cloud astrology, KP services, Destini AI, premium access and synchronization. Offline search uses the local folklore library only.",
+                dp(92), "12sp"
+            ))
+            self.offline_search_input = self._input("Search local stories, regions or traditions")
+            self.page.add_widget(self.offline_search_input)
+            self.page.add_widget(self._button("Search offline library", self._run_offline_search))
+            self.offline_search_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(8)
+            )
+            self.offline_search_results.bind(
+                minimum_height=self.offline_search_results.setter("height")
+            )
+            self.page.add_widget(self.offline_search_results)
+            self.page.add_widget(self._button("Retry internet connection", self._refresh_network_state, False))
+            self._run_offline_search()
+
+        def _run_offline_search(self, *_args):
+            from folk_myths import search_stories
+            if not hasattr(self, "offline_search_results"):
+                return
+            query = self.offline_search_input.text if hasattr(self, "offline_search_input") else ""
+            rows = search_stories(query)
+            self.offline_search_results.clear_widgets()
+            if not rows:
+                self.offline_search_results.add_widget(self._label(
+                    "No local results found. Try a different keyword.", dp(48), "12sp"
+                ))
+                return
+            for item in rows:
+                self.offline_search_results.add_widget(self._label(
+                    "[b]" + item["title"] + "[/b] · " + item["region"] + "\\n" + item["description"],
+                    dp(100), "12sp", self.NAVY, True
+                ))
+
         def _run_async(self, operation, success):
             self._set_status("Please wait…")
             def work():
@@ -976,6 +1045,11 @@ def run_android():
             return self.api
 
         def show_page(self, name):
+            # Full application areas are online-first. Only the bundled local search
+            # remains available when Android reports no validated internet route.
+            if self.network_checked and not self.network_online and name != "offline_search":
+                name = "offline_search"
+            self.current_page = name
             self.page.clear_widgets()
             if name == "home":
                 self._add_title("AstroUltra", "A richer universe of traditional wisdom and personal discovery.")
@@ -1059,6 +1133,8 @@ def run_android():
                 self._remedy_page("mantra")
             elif name == "admin_bot_training":
                 self._admin_bot_training_page()
+            elif name == "offline_search":
+                self._offline_search_page()
             elif name == "guest":
                 self._guest_page()
 
