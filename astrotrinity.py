@@ -2241,29 +2241,28 @@ def run_android():
                 complete({}, None)
 
         def _admin_page(self):
-            self._add_title("Administrator access", "Private admin sign-in. A code sent to your registered admin email is compulsory.")
-            self.admin_api_base = self._input("Secure API address (https://api.example.com)")
-            from os import getenv
-            self.admin_api_base.text = getenv("ASTRO_API_BASE_URL", "")
-            self.admin_password = self._input("Optional extra password (leave blank to skip)", password=True)
-            self.page.add_widget(self.admin_api_base)
-            self.page.add_widget(self.admin_password)
-            self.page.add_widget(self._button("Send compulsory Admin email OTP", self._admin_request_otp))
-            self.page.add_widget(self._button("Use recovery email instead", self._admin_request_recovery, False))
-            self.page.add_widget(self._label(
-                "Email OTP is always required. The password is optional. Use the recovery email only if the primary Admin mailbox cannot receive the code.",
-                dp(76), "12sp"
+            self._add_title(
+                "Admin Login",
+                "Tap Admin Login. A one-time verification code will be sent to your registered Admin email."
+            )
+            self.page.add_widget(self._button("Admin Login", self._admin_request_otp))
+            self.page.add_widget(self._button(
+                "Back to home", lambda *_: self.show_page("home"), False
             ))
-            self.page.add_widget(self._button("Back to home", lambda *_: self.show_page("home"), False))
 
         def _admin_request_otp(self, *_):
+            from os import getenv
+            api_base = getenv("ASTRO_API_BASE_URL", "").strip()
+            if not api_base:
+                self._set_status("Admin sign-in is not available yet: secure server address is not configured.")
+                return
             try:
                 from admin_api import AdminAPI
-                api = AdminAPI(self.admin_api_base.text.strip())
+                api = AdminAPI(api_base)
             except Exception as exc:
                 self._set_status(str(exc))
                 return
-            password = self.admin_password.text.strip() if hasattr(self, "admin_password") else ""
+
             def complete(result, error):
                 if error:
                     self._set_status(str(error))
@@ -2272,8 +2271,8 @@ def run_android():
                 self.admin_auth_mode = "email"
                 self.admin_challenge_id = result.get("challenge_id", "")
                 self.show_page("admin_otp")
-                self._set_status("Admin email OTP sent. Enter the six-digit code to continue.")
-            self._run_async(lambda: api.login(password or None), complete)
+                self._set_status("OTP sent to your registered Admin email. Enter the six-digit code.")
+            self._run_async(api.login, complete)
 
         def _admin_request_recovery(self, *_):
             try:
@@ -2294,13 +2293,18 @@ def run_android():
             self._run_async(api.request_recovery_otp, complete)
 
         def _admin_otp_page(self):
-            recovery = getattr(self, "admin_auth_mode", "email") == "recovery"
-            destination = "recovery email" if recovery else "primary Admin email"
-            self._add_title("Admin verification", "Enter the six-digit, time-limited code sent to your " + destination + ".")
-            self.admin_otp_input = self._input("6-digit Admin OTP")
+            self._add_title(
+                "Enter Admin OTP",
+                "Enter the six-digit code sent to your registered Admin email."
+            )
+            self.admin_otp_input = self._input("Enter 6-digit OTP")
             self.page.add_widget(self.admin_otp_input)
-            self.page.add_widget(self._button("Verify OTP and open dashboard", self._admin_verify_otp))
-            self.page.add_widget(self._button("Back to Admin sign-in", lambda *_: self.show_page("admin"), False))
+            self.page.add_widget(self._button(
+                "Verify OTP and Log In", self._admin_verify_otp
+            ))
+            self.page.add_widget(self._button(
+                "Back", lambda *_: self.show_page("admin"), False
+            ))
 
         def _admin_verify_otp(self, *_):
             code = self.admin_otp_input.text.strip()
@@ -2317,11 +2321,10 @@ def run_android():
                 self.admin_api.token = result.get("access_token")
                 self.show_page("admin_dashboard")
                 self._set_status("Administrator access verified.")
-            if getattr(self, "admin_auth_mode", "email") == "recovery":
-                operation = lambda: self.admin_api.verify_recovery_email(self.admin_challenge_id, code)
-            else:
-                operation = lambda: self.admin_api.verify_email(self.admin_challenge_id, code)
-            self._run_async(operation, complete)
+            self._run_async(
+                lambda: self.admin_api.verify_email(self.admin_challenge_id, code),
+                complete
+            )
 
         def _admin_dashboard_page(self):
             self._add_title("Command centre", "Private operations workspace · protected administrator session.")
