@@ -26,6 +26,22 @@ class AdminPasswordTests(unittest.TestCase):
         with patch.dict(os.environ, {"ASTRO_ADMIN_PASSWORD_HASH": self.password_hash}):
             self.assertFalse(astrotrinity.verify_admin_password("short"))
 
+    def test_recovery_email_is_required_and_must_differ_from_primary(self):
+        with patch.dict(os.environ, {
+            "ASTRO_ADMIN_EMAIL": "pppal.ju@gmail.com",
+            "ASTRO_ADMIN_RECOVERY_EMAIL": "ibjcal.literarylanguage@gmail.com",
+        }, clear=True):
+            self.assertEqual(
+                astrotrinity.admin_recovery_email(),
+                "ibjcal.literarylanguage@gmail.com"
+            )
+        with patch.dict(os.environ, {
+            "ASTRO_ADMIN_EMAIL": "pppal.ju@gmail.com",
+            "ASTRO_ADMIN_RECOVERY_EMAIL": "pppal.ju@gmail.com",
+        }, clear=True):
+            with self.assertRaises(RuntimeError):
+                astrotrinity.admin_recovery_email()
+
     def test_fails_closed_when_hash_is_not_configured(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(RuntimeError):
