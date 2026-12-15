@@ -77,7 +77,7 @@ jobs:
           if not config.read("buildozer.spec"):
               raise SystemExit("Could not read buildozer.spec")
           app = config["app"]
-          assert app.get("version") == "9.0.1", "Unexpected app version"
+          assert app.get("version") == "9.0.2", "Unexpected app version"
           assert app.get("android.api") == "36", "Expected stable target API 36"
           assert app.get("android.minapi") == "31", "Expected Android 12 minimum (API 31)"
           assert app.get("android.extra_manifest_application_arguments") == "android/extra_manifest.xml", "Wellness receivers must be injected into the application manifest"
@@ -116,19 +116,19 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -q "sdkVersion:'31'"
           printf '%s\n' "$BADGING" | grep -q "targetSdkVersion:'36'"
-          printf '%s\n' "$BADGING" | grep -q "versionName='9.0.0'"
+          printf '%s\n' "$BADGING" | grep -q "versionName='9.0.2'"
           printf '%s\n' "$BADGING" | grep -q "arm64-v8a"
           printf '%s\n' "$BADGING" | grep -q "armeabi-v7a"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q WellnessAlarmReceiver
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q WellnessBootReceiver
-          echo "PASS: APK minSdk=31, targetSdk=36, version=9.0.0, both ARM ABIs, wellness receivers"
+          echo "PASS: APK minSdk=31, targetSdk=36, version=9.0.2, both ARM ABIs, wellness receivers"
           ls -lh "$APK"
 
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AstroUltra-Android-12-to-17-universal-v9.0.0
+          name: AstroUltra-Android-12-to-17-universal-v9.0.2
           path: bin/*.apk
           if-no-files-found: error
           retention-days: 30

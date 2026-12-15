@@ -19,12 +19,29 @@ class AdminAPIClientTests(unittest.TestCase):
         )
         self.assertNotIn("login_id", request.call_args.args[1])
 
+    def test_login_can_request_otp_without_password(self):
+        with patch.object(self.api, "request", return_value={"challenge_id": "otp-only"}) as request:
+            result = self.api.login()
+        self.assertEqual(result["challenge_id"], "otp-only")
+        request.assert_called_once_with("/admin/auth/login", {})
+
     def test_email_otp_verification_uses_challenge(self):
         with patch.object(self.api, "request", return_value={"access_token": "token"}) as request:
             self.api.verify_email("challenge-id", "123456")
         request.assert_called_once_with(
             "/admin/auth/verify-email",
             {"challenge_id": "challenge-id", "code": "123456"}
+        )
+
+    def test_recovery_otp_uses_separate_endpoint_and_stage(self):
+        with patch.object(self.api, "request", return_value={"challenge_id": "recovery"}) as request:
+            self.api.request_recovery_otp()
+        request.assert_called_once_with("/admin/auth/recovery/request", {})
+        with patch.object(self.api, "request", return_value={"access_token": "token"}) as request:
+            self.api.verify_recovery_email("recovery-id", "654321")
+        request.assert_called_once_with(
+            "/admin/auth/recovery/verify",
+            {"challenge_id": "recovery-id", "code": "654321"}
         )
 
     def test_payment_status_is_authenticated(self):
