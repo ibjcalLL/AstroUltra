@@ -12,6 +12,9 @@ app = config["app"]
 if app.get("version", "").strip() != "9.0.2":
     raise SystemExit("FAIL: Android package version must be 9.0.2")
 
+if app.get("android.extra_manifest_application_xml", "").strip() != "android/extra_manifest.xml":
+    raise SystemExit("FAIL: Wellness receivers must use the application XML manifest injection option")
+
 if app.get("android.allow_backup", "").strip().lower() != "false":
     raise SystemExit("FAIL: Android application backup must be disabled")
 
