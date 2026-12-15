@@ -99,6 +99,44 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "git+https://github.com/AndreMiras/buildozer.git@4edaffb1f7c9921fb36e611974606d2e11397449" Cython==0.29.36 virtualenv
 
+      # Prepare python-for-android, then disable optional OpenMP in libthorvg.
+      # The pinned NDK does not expose the libomp path assumed by this upstream recipe.
+      - name: Prepare python-for-android without optional OpenMP runtime
+        run: |
+          buildozer android update
+          python - <<'PY'
+          from pathlib import Path
+          recipe = Path(".buildozer/android/platform/python-for-android/pythonforandroid/recipes/libthorvg/__init__.py")
+          if not recipe.is_file():
+              raise SystemExit(f"Expected python-for-android recipe not found: {recipe}")
+          source = recipe.read_text()
+          replacements = [
+              ('        "-Dextra=opengl_es,lottie_exp,openmp",',
+               '        "-Dextra=opengl_es,lottie_exp",'),
+              ('        "libomp.so": "install/lib"\n', ''),
+              ('            # copy libomp.so\n'
+               '            arch_map = {\n'
+               '                "arm64-v8a": "aarch64",\n'
+               '                "armeabi-v7a": "arm",\n'
+               '                "x86": "i386",\n'
+               '                "x86_64": "x86_64",\n'
+               '            }\n'
+               '            lib_arch = arch_map[arch.arch]\n'
+               '            # clang version directory is variable, so glob it\n'
+               '            pattern = join(self.ctx.ndk.llvm_prebuilt_dir, "lib/clang/*/lib/linux", lib_arch)\n'
+               '            clang_lib_dir = glob(pattern)[0]\n'
+               '            libomp = join(clang_lib_dir, "libomp.so")\n'
+               '            shprint(sh.cp, libomp, join("install", "lib"))\n',
+               ''),
+          ]
+          for old, new in replacements:
+              if old not in source:
+                  raise SystemExit("Pinned libthorvg recipe no longer matches expected patch; refusing to continue")
+              source = source.replace(old, new, 1)
+          recipe.write_text(source)
+          print("Patched libthorvg to build without optional OpenMP/libomp")
+          PY
+
       # Google SDK metadata can advertise a newer preview (for example 38.0.0rc1)
       # before stable Build Tools. Buildozer otherwise selects that preview and
       # fails when sdkmanager cannot install it. Keep stable packages only.
