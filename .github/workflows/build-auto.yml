@@ -111,8 +111,8 @@ jobs:
           content = source.read_text()
           old = "            build_tools_versions.append(parse(version))"
           new = (
-              "            if any(tag in version.lower() for tag in ('rc', 'alpha', 'beta', 'preview')):\\n"
-              "                continue\\n"
+              "            if any(tag in version.lower() for tag in ('rc', 'alpha', 'beta', 'preview')):\n"
+              "                continue\n"
               "            build_tools_versions.append(parse(version))"
           )
           if old not in content:
