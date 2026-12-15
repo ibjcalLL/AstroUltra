@@ -41,7 +41,7 @@ from datetime import datetime
 from destini_designer import DestiniDesigner, LANGUAGES, LANGUAGE_NAMES
 
 APP_NAME = "AstroTrinity Ultra"
-APP_VERSION = "9.0.0"
+APP_VERSION = "9.0.2"
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
@@ -181,18 +181,33 @@ def admin_email():
     return value
 
 
+def admin_recovery_email():
+    value = required_env("ASTRO_ADMIN_RECOVERY_EMAIL")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+        raise RuntimeError("Invalid ASTRO_ADMIN_RECOVERY_EMAIL setting.")
+    if value.casefold() == admin_email().casefold():
+        raise RuntimeError("Admin recovery email must be different from the primary email.")
+    return value
+
+
 # =========================================================
 # EMAIL OTP DELIVERY
 # =========================================================
 
-def send_email_otp(code):
+def send_email_otp(code, recovery=False):
+    recipient = admin_recovery_email() if recovery else admin_email()
     message = EmailMessage()
-    message["Subject"] = "AstroTrinity Ultra Admin verification"
+    message["Subject"] = (
+        "AstroTrinity Ultra Admin recovery verification"
+        if recovery else "AstroTrinity Ultra Admin verification"
+    )
     message["From"] = required_env("ASTRO_SMTP_FROM")
-    message["To"] = admin_email()
+    message["To"] = recipient
 
     message.set_content(
-        "Your AstroTrinity Ultra Admin email verification code is: "
+        "Your AstroTrinity Ultra Admin "
+        + ("recovery " if recovery else "")
+        + "verification code is: "
         + code
         + "\n\nThis code expires in five minutes."
         + "\nDo not share this code with anyone."
@@ -227,9 +242,9 @@ def otp_digest(challenge_id, stage, code):
 
 
 def create_otp(stage="email"):
-    # Admin authentication intentionally supports email OTP only.
-    if stage != "email":
-        raise ValueError("Only email OTP is enabled for Admin authentication.")
+    # Separate stages prevent primary and recovery codes from being interchanged.
+    if stage not in ("email", "recovery"):
+        raise ValueError("Unsupported Admin OTP stage.")
 
     now = int(time.time())
     challenge_id = secrets.token_urlsafe(32)
@@ -275,7 +290,7 @@ def create_otp(stage="email"):
         )
 
     try:
-        send_email_otp(code)
+        send_email_otp(code, recovery=(stage == "recovery"))
     except Exception:
         with get_db() as db:
             db.execute(
@@ -533,8 +548,8 @@ def run_server():
     app.include_router(create_customer_audit_router(_validate_admin_for_customer_tools))
 
     class LoginRequest(BaseModel):
-        # The administrator identity is fixed in server configuration and is never sent by the app.
-        password: str = Field(min_length=12, max_length=256)
+        # Password is optional; primary email OTP is always compulsory.
+        password: str = Field(default="", max_length=256)
 
     class OTPRequest(BaseModel):
         challenge_id: str = Field(min_length=20, max_length=200)
@@ -560,22 +575,24 @@ def run_server():
                 detail="Login temporarily locked."
             )
 
-        try:
-            password_ok = verify_admin_password(data.password)
-        except RuntimeError:
-            logger.exception("Admin password verifier is not configured")
-            raise HTTPException(
-                status_code=503,
-                detail="Admin authentication is not configured."
-            )
-
-        if not password_ok:
-            record_login_failure(key)
-            audit("admin_login_failed", "invalid_password")
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid login credentials."
-            )
+        # Email OTP is the required factor. A password is checked only when
+        # the administrator chooses to provide the optional extra password.
+        if data.password and data.password.strip():
+            try:
+                password_ok = verify_admin_password(data.password)
+            except RuntimeError:
+                logger.exception("Optional admin password verifier is not configured")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Optional password verification is not configured."
+                )
+            if not password_ok:
+                record_login_failure(key)
+                audit("admin_login_failed", "invalid_optional_password")
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid optional password."
+                )
 
         try:
             challenge_id = create_otp("email")
@@ -589,7 +606,7 @@ def run_server():
                 detail="Email OTP delivery failed."
             )
 
-        audit("admin_password_accepted_email_otp_sent")
+        audit("admin_email_otp_sent")
 
         return {
             "status": "email_otp_sent",
@@ -617,6 +634,50 @@ def run_server():
         token = create_admin_session()
         audit("admin_login_success")
 
+        return {
+            "status": "authenticated",
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_in": SESSION_MAX_SECONDS,
+            "idle_timeout_seconds": SESSION_IDLE_SECONDS
+        }
+
+    @app.post("/admin/auth/recovery/request")
+    def request_admin_recovery():
+        expected_id = admin_login_id()
+        key = login_key(expected_id)
+        if is_login_locked(key):
+            audit("admin_recovery_locked")
+            raise HTTPException(status_code=429, detail="Admin recovery temporarily locked.")
+        try:
+            challenge_id = create_otp("recovery")
+        except ValueError as exc:
+            raise HTTPException(status_code=429, detail=str(exc))
+        except Exception:
+            logger.exception("Admin recovery OTP delivery failed")
+            audit("admin_recovery_otp_delivery_failed")
+            raise HTTPException(
+                status_code=503,
+                detail="Recovery email delivery is unavailable. Check the server email configuration."
+            )
+        audit("admin_recovery_otp_sent")
+        return {
+            "status": "recovery_otp_sent",
+            "message": "A recovery verification code was sent to the configured recovery mailbox.",
+            "challenge_id": challenge_id,
+            "expires_in": OTP_EXPIRY_SECONDS
+        }
+
+    @app.post("/admin/auth/recovery/verify")
+    def verify_admin_recovery(data: OTPRequest):
+        if not re.fullmatch(r"[0-9]{6}", data.code):
+            raise HTTPException(status_code=422, detail="OTP must contain exactly six digits.")
+        if not verify_otp(data.challenge_id, "recovery", data.code):
+            audit("admin_recovery_otp_failed")
+            raise HTTPException(status_code=401, detail="Invalid or expired recovery OTP.")
+        clear_login_failures(login_key(admin_login_id()))
+        token = create_admin_session()
+        audit("admin_recovery_login_success")
         return {
             "status": "authenticated",
             "access_token": token,
@@ -761,6 +822,9 @@ def run_android():
             self.title = APP_NAME
             self.api = None
             self.admin_api = None
+            self.network_online = False
+            self.network_checked = False
+            self.current_page = "home"
             self.admin_challenge_id = ""
             self.challenge_id = ""
             self.customer_email = ""
@@ -864,7 +928,14 @@ def run_android():
             self.root_box.add_widget(remedy_footer)
             self._wellness_check_inflight = False
             self.show_page("home")
+            Clock.schedule_once(lambda _dt: self._refresh_network_state(), 0.25)
+            Clock.schedule_interval(lambda _dt: self._refresh_network_state(), 8)
             return self.root_box
+
+        def on_resume(self):
+            """Re-check connectivity whenever Android brings AstroUltra back."""
+            Clock.schedule_once(lambda _dt: self._refresh_network_state(), 0)
+            return True
 
         def _sync_header(self, widget, _value):
             self.header_rect.pos = widget.pos
@@ -956,6 +1027,65 @@ def run_android():
         def _set_status(self, message):
             self.status.text = message
 
+        def _refresh_network_state(self, *_args):
+            """Use Android validated-network state, not just Wi-Fi/mobile toggles."""
+            try:
+                from connectivity import is_internet_available
+                online = bool(is_internet_available())
+            except Exception:
+                logger.exception("Connectivity check failed closed.")
+                online = False
+            was_checked = self.network_checked
+            was_online = self.network_online
+            self.network_checked = True
+            self.network_online = online
+            if online:
+                self._set_status("ONLINE · Internet connection verified.")
+                if was_checked and not was_online and self.current_page == "offline_search":
+                    self.show_page("home")
+            else:
+                self._set_status("OFFLINE · Internet required. Limited offline search is available.")
+                if self.current_page != "offline_search":
+                    self.show_page("offline_search")
+
+        def _offline_search_page(self):
+            from folk_myths import search_stories
+            self._add_title("Offline search", "Limited offline mode · only information bundled with this app is searchable.")
+            self.page.add_widget(self._label(
+                "Connect to the internet to use accounts, cloud astrology, KP services, Destini AI, premium access and synchronization. Offline search uses the local folklore library only.",
+                dp(92), "12sp"
+            ))
+            self.offline_search_input = self._input("Search local stories, regions or traditions")
+            self.page.add_widget(self.offline_search_input)
+            self.page.add_widget(self._button("Search offline library", self._run_offline_search))
+            self.offline_search_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(8)
+            )
+            self.offline_search_results.bind(
+                minimum_height=self.offline_search_results.setter("height")
+            )
+            self.page.add_widget(self.offline_search_results)
+            self.page.add_widget(self._button("Retry internet connection", self._refresh_network_state, False))
+            self._run_offline_search()
+
+        def _run_offline_search(self, *_args):
+            from folk_myths import search_stories
+            if not hasattr(self, "offline_search_results"):
+                return
+            query = self.offline_search_input.text if hasattr(self, "offline_search_input") else ""
+            rows = search_stories(query)
+            self.offline_search_results.clear_widgets()
+            if not rows:
+                self.offline_search_results.add_widget(self._label(
+                    "No local results found. Try a different keyword.", dp(48), "12sp"
+                ))
+                return
+            for item in rows:
+                self.offline_search_results.add_widget(self._label(
+                    "[b]" + item["title"] + "[/b] · " + item["region"] + "\n" + item["description"],
+                    dp(100), "12sp", self.NAVY, True
+                ))
+
         def _run_async(self, operation, success):
             self._set_status("Please wait…")
             def work():
@@ -976,6 +1106,11 @@ def run_android():
             return self.api
 
         def show_page(self, name):
+            # Full application areas are online-first. Only the bundled local search
+            # remains available when Android reports no validated internet route.
+            if self.network_checked and not self.network_online and name != "offline_search":
+                name = "offline_search"
+            self.current_page = name
             self.page.clear_widgets()
             if name == "home":
                 self._add_title("AstroUltra", "A richer universe of traditional wisdom and personal discovery.")
@@ -1059,6 +1194,8 @@ def run_android():
                 self._remedy_page("mantra")
             elif name == "admin_bot_training":
                 self._admin_bot_training_page()
+            elif name == "offline_search":
+                self._offline_search_page()
             elif name == "guest":
                 self._guest_page()
 
@@ -2104,47 +2241,70 @@ def run_android():
                 complete({}, None)
 
         def _admin_page(self):
-            self._add_title("Administrator access", "Private administrator sign-in. Your admin identity is fixed on the server and is not displayed here.")
-            self.admin_api_base = self._input("Secure API address (https://api.example.com)")
-            from os import getenv
-            self.admin_api_base.text = getenv("ASTRO_API_BASE_URL", "")
-            self.admin_password = self._input("Administrator password", password=True)
-            self.page.add_widget(self.admin_api_base)
-            self.page.add_widget(self.admin_password)
-            self.page.add_widget(self._button("Continue and send OTP", self._admin_request_otp))
-            self.page.add_widget(self._label(
-                "A one-time verification code is required for every administrator sign-in.",
-                dp(56), "12sp"
+            self._add_title(
+                "Admin Login",
+                "Tap Admin Login. A one-time verification code will be sent to your registered Admin email."
+            )
+            self.page.add_widget(self._button("Admin Login", self._admin_request_otp))
+            self.page.add_widget(self._button(
+                "Back to home", lambda *_: self.show_page("home"), False
             ))
-            self.page.add_widget(self._button("Back to home", lambda *_: self.show_page("home"), False))
 
         def _admin_request_otp(self, *_):
+            from os import getenv
+            api_base = getenv("ASTRO_API_BASE_URL", "").strip()
+            if not api_base:
+                self._set_status("Admin sign-in is not available yet: secure server address is not configured.")
+                return
+            try:
+                from admin_api import AdminAPI
+                api = AdminAPI(api_base)
+            except Exception as exc:
+                self._set_status(str(exc))
+                return
+
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.admin_api = api
+                self.admin_auth_mode = "email"
+                self.admin_challenge_id = result.get("challenge_id", "")
+                self.show_page("admin_otp")
+                self._set_status("OTP sent to your registered Admin email. Enter the six-digit code.")
+            self._run_async(api.login, complete)
+
+        def _admin_request_recovery(self, *_):
             try:
                 from admin_api import AdminAPI
                 api = AdminAPI(self.admin_api_base.text.strip())
             except Exception as exc:
                 self._set_status(str(exc))
                 return
-            password = self.admin_password.text
-            if not password:
-                self._set_status("Enter the administrator password.")
-                return
             def complete(result, error):
                 if error:
                     self._set_status(str(error))
                     return
                 self.admin_api = api
+                self.admin_auth_mode = "recovery"
                 self.admin_challenge_id = result.get("challenge_id", "")
                 self.show_page("admin_otp")
-                self._set_status("Verification code sent. Enter it to open the Admin Dashboard.")
-            self._run_async(lambda: api.login(password), complete)
+                self._set_status("Recovery OTP sent to the configured recovery mailbox.")
+            self._run_async(api.request_recovery_otp, complete)
 
         def _admin_otp_page(self):
-            self._add_title("Admin verification", "Enter the six-digit, time-limited code sent to the administrator email.")
-            self.admin_otp_input = self._input("6-digit Admin OTP")
+            self._add_title(
+                "Enter Admin OTP",
+                "Enter the six-digit code sent to your registered Admin email."
+            )
+            self.admin_otp_input = self._input("Enter 6-digit OTP")
             self.page.add_widget(self.admin_otp_input)
-            self.page.add_widget(self._button("Verify OTP and open dashboard", self._admin_verify_otp))
-            self.page.add_widget(self._button("Back to Admin sign-in", lambda *_: self.show_page("admin"), False))
+            self.page.add_widget(self._button(
+                "Verify OTP and Log In", self._admin_verify_otp
+            ))
+            self.page.add_widget(self._button(
+                "Back", lambda *_: self.show_page("admin"), False
+            ))
 
         def _admin_verify_otp(self, *_):
             code = self.admin_otp_input.text.strip()
@@ -2161,7 +2321,10 @@ def run_android():
                 self.admin_api.token = result.get("access_token")
                 self.show_page("admin_dashboard")
                 self._set_status("Administrator access verified.")
-            self._run_async(lambda: self.admin_api.verify_email(self.admin_challenge_id, code), complete)
+            self._run_async(
+                lambda: self.admin_api.verify_email(self.admin_challenge_id, code),
+                complete
+            )
 
         def _admin_dashboard_page(self):
             self._add_title("Command centre", "Private operations workspace · protected administrator session.")

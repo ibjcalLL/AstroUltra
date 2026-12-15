@@ -1,8 +1,8 @@
-<receiver android:name="org.astrotrinity.ultra.WellnessAlarmReceiver" android:enabled="true" android:exported="false" />
-<receiver android:name="org.astrotrinity.ultra.WellnessBootReceiver" android:enabled="true" android:exported="false">
+<receiver android:name='org.astrotrinity.ultra.WellnessAlarmReceiver' android:enabled='true' android:exported='false' />
+<receiver android:name='org.astrotrinity.ultra.WellnessBootReceiver' android:enabled='true' android:exported='false'>
     <intent-filter>
-        <action android:name="android.intent.action.BOOT_COMPLETED" />
-        <action android:name="android.intent.action.TIME_SET" />
-        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name='android.intent.action.BOOT_COMPLETED' />
+        <action android:name='android.intent.action.TIME_SET' />
+        <action android:name='android.intent.action.TIMEZONE_CHANGED' />
     </intent-filter>
 </receiver>
