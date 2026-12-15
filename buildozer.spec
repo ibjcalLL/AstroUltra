@@ -18,7 +18,8 @@ fullscreen = 0
 # One APK for Android 12 through Android 17; Android 12 is API 31.
 # API 36 target uses the current stable Android SDK while remaining
 # runtime-compatible with Android 17 (API 37).
-p4a.branch = 32994bea648eddf6808477ac91cd74632287a7fe
+p4a.branch = develop
+p4a.commit = 32994bea648eddf6808477ac91cd74632287a7fe
 android.api = 36
 android.minapi = 31
 android.ndk = 25b
