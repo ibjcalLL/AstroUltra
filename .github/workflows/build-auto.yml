@@ -99,6 +99,29 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "git+https://github.com/AndreMiras/buildozer.git@4edaffb1f7c9921fb36e611974606d2e11397449" Cython==0.29.36 virtualenv
 
+      # Google SDK metadata can advertise a newer preview (for example 38.0.0rc1)
+      # before stable Build Tools. Buildozer otherwise selects that preview and
+      # fails when sdkmanager cannot install it. Keep stable packages only.
+      - name: Exclude preview Android SDK Build Tools
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import buildozer.targets.android as android
+          source = Path(android.__file__)
+          content = source.read_text()
+          old = "            version = package_name.split(';')[1]\\n            build_tools_versions.append(parse(version))"
+          new = (
+              "            version = package_name.split(';')[1]\\n"
+              "            if any(tag in version.lower() for tag in ('rc', 'alpha', 'beta', 'preview')):\\n"
+              "                continue\\n"
+              "            build_tools_versions.append(parse(version))"
+          )
+          if old not in content:
+              raise SystemExit("Buildozer Build Tools selection code changed; refusing an unsafe patch")
+          source.write_text(content.replace(old, new, 1))
+          print(f"Patched stable Build Tools selection in {source}")
+          PY
+
       - name: Build universal debug APK
         shell: bash
         run: |
