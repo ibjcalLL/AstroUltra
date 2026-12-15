@@ -1021,7 +1021,7 @@ def run_android():
                 return
             for item in rows:
                 self.offline_search_results.add_widget(self._label(
-                    "[b]" + item["title"] + "[/b] · " + item["region"] + "\\n" + item["description"],
+                    "[b]" + item["title"] + "[/b] · " + item["region"] + "\n" + item["description"],
                     dp(100), "12sp", self.NAVY, True
                 ))
 

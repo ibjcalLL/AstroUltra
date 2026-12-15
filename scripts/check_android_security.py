@@ -9,8 +9,8 @@ if not config.read(ROOT / "buildozer.spec"):
     raise SystemExit("FAIL: buildozer.spec could not be read")
 
 app = config["app"]
-if app.get("version", "").strip() != "9.0.0":
-    raise SystemExit("FAIL: Android package version must be 9.0.0")
+if app.get("version", "").strip() != "9.0.1":
+    raise SystemExit("FAIL: Android package version must be 9.0.1")
 
 if app.get("android.allow_backup", "").strip().lower() != "false":
     raise SystemExit("FAIL: Android application backup must be disabled")
@@ -34,6 +34,10 @@ architectures = {
 required_architectures = {"arm64-v8a", "armeabi-v7a"}
 if not required_architectures.issubset(architectures):
     raise SystemExit("FAIL: Universal ARM APK must include arm64-v8a and armeabi-v7a")
+
+permissions = {item.strip() for item in app.get("android.permissions", "").split(",") if item.strip()}
+if not {"INTERNET", "ACCESS_NETWORK_STATE"}.issubset(permissions):
+    raise SystemExit("FAIL: Online-first Android mode requires INTERNET and ACCESS_NETWORK_STATE permissions")
 
 # Validate receiver XML and ensure both declarations are non-exported.
 receivers_path = ROOT / "android" / "extra_manifest.xml"

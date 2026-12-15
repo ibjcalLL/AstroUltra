@@ -10,6 +10,7 @@ on:
       - "android/**"
       - "android_alarm.py"
       - "scripts/**"
+      - "tests/**"
       - ".github/workflows/build-auto.yml"
   push:
     branches:
