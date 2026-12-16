@@ -16,10 +16,9 @@ Backend setup:
 
 Security:
 - Never hardcode passwords, OTPs, API keys or provider credentials.
-- Admin login requires the registered Admin username followed by email OTP only.
-- Password is optional and is not required or checked for Admin login.
-- Mobile verification is not part of the Admin login flow.
-- A session is issued only after email OTP verification.
+- Admin identity is fixed in server configuration and never displayed or sent by the app.
+- Admin login requires the configured Argon2id password followed by email OTP.
+- A session is issued only after successful email OTP verification.
 
 Compatibility:
 - The Kivy interface can run on Android and desktop hosts when Kivy is installed.
@@ -486,7 +485,9 @@ def run_server():
     app.include_router(create_customer_profile_router(_validate_customer_session))
 
     from billing import create_billing_router
+    from billing_admin import create_billing_admin_router
     app.include_router(create_billing_router(_validate_customer_session))
+    app.include_router(create_billing_admin_router(validate_admin_session))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
@@ -498,9 +499,7 @@ def run_server():
     app.include_router(create_customer_audit_router(_validate_admin_for_customer_tools))
 
     class LoginRequest(BaseModel):
-        # Admin access requires the configured username, Argon2id password,
-        # and a one-time code sent to the fixed administrator email address.
-        login_id: str = Field(min_length=1, max_length=100)
+        # The administrator identity is fixed in server configuration and is never sent by the app.
         password: str = Field(min_length=12, max_length=256)
 
     class OTPRequest(BaseModel):
@@ -517,23 +516,14 @@ def run_server():
 
     @app.post("/admin/auth/login")
     def admin_login(data: LoginRequest):
-        key = login_key(data.login_id)
+        expected_id = admin_login_id()
+        key = login_key(expected_id)
 
         if is_login_locked(key):
             audit("admin_login_locked")
             raise HTTPException(
                 status_code=429,
                 detail="Login temporarily locked."
-            )
-
-        expected_id = admin_login_id()
-
-        if not hmac.compare_digest(data.login_id, expected_id):
-            record_login_failure(key)
-            audit("admin_login_failed", "invalid_login_id")
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid login credentials."
             )
 
         try:
@@ -565,11 +555,11 @@ def run_server():
                 detail="Email OTP delivery failed."
             )
 
-        audit("admin_username_accepted_email_otp_sent")
+        audit("admin_password_accepted_email_otp_sent")
 
         return {
             "status": "email_otp_sent",
-            "message": "Admin username accepted. Verify the email OTP to complete login.",
+            "message": "Verification code sent. Verify the email OTP to complete login.",
             "challenge_id": challenge_id,
             "expires_in": OTP_EXPIRY_SECONDS
         }
@@ -610,7 +600,6 @@ def run_server():
 
         return {
             "authenticated": True,
-            "login_id": admin_login_id(),
             "role": "super_admin"
         }
 
@@ -730,6 +719,8 @@ def run_android():
         def build(self):
             self.title = APP_NAME
             self.api = None
+            self.admin_api = None
+            self.admin_challenge_id = ""
             self.challenge_id = ""
             self.customer_email = ""
             if kivy_platform not in ("android", "ios"):
@@ -749,10 +740,18 @@ def run_android():
                 Color(*self.NAVY)
                 self.header_rect = Rectangle(pos=header.pos, size=header.size)
             header.bind(pos=self._sync_header, size=self._sync_header)
-            header.add_widget(Label(
+            header_top = BoxLayout(
+                orientation="horizontal", size_hint_y=None, height=dp(48),
+                spacing=dp(8)
+            )
+            header_top.add_widget(Label(
                 text="[b]✦ ASTROTRINITY ULTRA[/b]", markup=True,
                 color=self.GOLD, font_size="20sp", halign="left"
             ))
+            header_top.add_widget(self._button(
+                "ADMIN", lambda *_: self.show_page("admin"), primary=False
+            ))
+            header.add_widget(header_top)
             header.add_widget(Label(
                 text="Your personal cosmic companion",
                 color=(0.88, 0.9, 1, 1), font_size="12sp", halign="left"
@@ -889,6 +888,12 @@ def run_android():
                 self._dashboard_page()
             elif name == "profile":
                 self._profile_page()
+            elif name == "admin":
+                self._admin_page()
+            elif name == "admin_otp":
+                self._admin_otp_page()
+            elif name == "admin_dashboard":
+                self._admin_dashboard_page()
             elif name == "guest":
                 self._guest_page()
 
@@ -1128,6 +1133,101 @@ def run_android():
                 self.show_page("home")
                 self._set_status(str(error) if error else "You have signed out.")
             if api:
+                self._run_async(api.logout, complete)
+            else:
+                complete({}, None)
+
+        def _admin_page(self):
+            self._add_title("Administrator access", "Private administrator sign-in. Your admin identity is fixed on the server and is not displayed here.")
+            self.admin_api_base = self._input("Secure API address (https://api.example.com)")
+            from os import getenv
+            self.admin_api_base.text = getenv("ASTRO_API_BASE_URL", "")
+            self.admin_password = self._input("Administrator password", password=True)
+            self.page.add_widget(self.admin_api_base)
+            self.page.add_widget(self.admin_password)
+            self.page.add_widget(self._button("Continue and send OTP", self._admin_request_otp))
+            self.page.add_widget(self._label(
+                "A one-time verification code is required for every administrator sign-in.",
+                dp(56), "12sp"
+            ))
+            self.page.add_widget(self._button("Back to home", lambda *_: self.show_page("home"), False))
+
+        def _admin_request_otp(self, *_):
+            try:
+                from admin_api import AdminAPI
+                api = AdminAPI(self.admin_api_base.text.strip())
+            except Exception as exc:
+                self._set_status(str(exc))
+                return
+            password = self.admin_password.text
+            if not password:
+                self._set_status("Enter the administrator password.")
+                return
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.admin_api = api
+                self.admin_challenge_id = result.get("challenge_id", "")
+                self.show_page("admin_otp")
+                self._set_status("Verification code sent. Enter it to open the Admin Dashboard.")
+            self._run_async(lambda: api.login(password), complete)
+
+        def _admin_otp_page(self):
+            self._add_title("Admin verification", "Enter the six-digit, time-limited code sent to the administrator email.")
+            self.admin_otp_input = self._input("6-digit Admin OTP")
+            self.page.add_widget(self.admin_otp_input)
+            self.page.add_widget(self._button("Verify OTP and open dashboard", self._admin_verify_otp))
+            self.page.add_widget(self._button("Back to Admin sign-in", lambda *_: self.show_page("admin"), False))
+
+        def _admin_verify_otp(self, *_):
+            code = self.admin_otp_input.text.strip()
+            if len(code) != 6 or not code.isdigit():
+                self._set_status("Enter the six-digit verification code.")
+                return
+            if not self.admin_api or not self.admin_challenge_id:
+                self._set_status("Your verification request has expired. Start Admin sign-in again.")
+                return
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.admin_api.token = result.get("access_token")
+                self.show_page("admin_dashboard")
+                self._set_status("Administrator access verified.")
+            self._run_async(lambda: self.admin_api.verify_email(self.admin_challenge_id, code), complete)
+
+        def _admin_dashboard_page(self):
+            self._add_title("Admin Dashboard", "Secure administrator workspace.")
+            self.page.add_widget(self._label(
+                "Administrator identity is hidden. Your session is protected by OTP verification and expires automatically.",
+                dp(72), "13sp"
+            ))
+            self.page.add_widget(self._button("Razorpay payment controls", self._admin_billing_status))
+            self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
+
+        def _admin_billing_status(self, *_):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                self.show_page("admin")
+                return
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                enabled = result.get("payments_enabled", False)
+                mode = result.get("mode", "unknown")
+                self._set_status("Razorpay mode: " + str(mode) + " | Payments: " + ("enabled" if enabled else "disabled"))
+            self._run_async(self.admin_api.billing_status, complete)
+
+        def _admin_logout(self, *_):
+            api = self.admin_api
+            def complete(_result, error):
+                self.admin_api = None
+                self.admin_challenge_id = ""
+                self.show_page("home")
+                self._set_status(str(error) if error else "Admin session signed out.")
+            if api and api.token:
                 self._run_async(api.logout, complete)
             else:
                 complete({}, None)

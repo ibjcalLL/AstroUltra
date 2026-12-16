@@ -98,6 +98,18 @@ def init_billing_db():
             received INTEGER NOT NULL,
             processed INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS billing_runtime_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL,
+            updated INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS billing_admin_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            created INTEGER NOT NULL,
+            detail TEXT NOT NULL DEFAULT ''
+        );
         """)
 
 
@@ -128,9 +140,17 @@ def list_plans():
             "duration_days": definition["duration_days"],
             "currency": "INR",
             "amount_paise": amount,
-            "available": amount is not None,
+            "available": amount is not None and _payments_enabled(),
         })
     return plans
+
+
+def _payments_enabled():
+    with _db() as db:
+        row = db.execute(
+            "SELECT setting_value FROM billing_runtime_settings WHERE setting_key = 'razorpay_enabled'"
+        ).fetchone()
+    return bool(row and row["setting_value"] == "1")
 
 
 def customer_has_entitlement(customer_id, feature="premium", now=None):
@@ -193,6 +213,8 @@ def _customer_from_session(validate_customer_session, authorization):
 
 
 def _create_checkout_order(customer_id, plan_id, client_request_id):
+    if not _payments_enabled():
+        raise HTTPException(status_code=503, detail="Online payments are currently disabled.")
     amount = _plan_price(plan_id)
     if amount is None:
         raise HTTPException(status_code=503, detail="This plan is not available for purchase yet.")

@@ -45,3 +45,10 @@ Customer sign-in now links to password recovery and signed-in users can request 
 ## Paid access foundation (Stage 6)
 
 A Razorpay-backed one-time premium access flow is available as a backend foundation: server-priced checkout orders, server-side payment verification, signed webhook intake, event deduplication, refund revocation for full refunds, and time-limited entitlements. Plans are fixed-duration passes, not auto-renewing subscriptions. See `docs/CUSTOMER_ACCOUNTS.md` for required environment configuration and production limitations.
+
+
+## Stage 7: administrator-controlled Razorpay activation
+
+The super-admin API exposes `GET /admin/billing/razorpay` and `POST /admin/billing/razorpay/activation`. The activation switch is off by default, and customer checkout is blocked until an administrator enables it after configuration checks pass. The admin status response reports whether the Key ID, API secret, webhook secret and plan prices are configured; it never returns secret values.
+
+Razorpay credentials remain backend runtime secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and must not be entered into the mobile app or committed to Git. Test/live mode is inferred from the Key ID prefix. Enabling live payments requires an explicit admin confirmation that Razorpay has approved the merchant and verified the settlement bank account. AstroUltra does not collect or store bank-account numbers, IFSC codes, internet-banking credentials, OTPs or payment-card data. The bank account is managed only in the Razorpay merchant dashboard.

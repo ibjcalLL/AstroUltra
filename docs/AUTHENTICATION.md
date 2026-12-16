@@ -2,7 +2,7 @@
 
 ## Administrator login
 The administrator API uses three checks:
-1. The configured administrator username (ASTRO_ADMIN_USERNAME).
+1. The fixed administrator identity configured server-side as ASTRO_ADMIN_USERNAME (never entered or displayed in the app).
 2. A password verified against an Argon2id encoded hash (ASTRO_ADMIN_PASSWORD_HASH).
 3. A six-digit email OTP sent to ASTRO_ADMIN_EMAIL.
 
@@ -32,7 +32,7 @@ python -c 'import secrets; print(secrets.token_urlsafe(48))'
 Use a unique password of at least 12 characters. Store the resulting hash and pepper in your hosting provider's secret manager. Never paste the plaintext password, SMTP password, or pepper into source control or support chats.
 
 ## Login API flow
-1. POST /admin/auth/login with JSON fields login_id and password. A successful response contains challenge_id and expires_in, but no access token.
+1. POST /admin/auth/login with JSON field password only. The server resolves the fixed administrator identity privately. A successful response contains challenge_id and expires_in, but no access token.
 2. POST /admin/auth/verify-email with challenge_id and the six-digit code. Only after successful OTP verification does the API issue an opaque bearer token.
 3. Send Authorization: Bearer <access-token> to protected routes.
 

@@ -138,3 +138,26 @@ Plans remain unavailable until their price is configured. Use Razorpay test cred
 ### Important scope and production gates
 
 The monthly and annual products are fixed-duration access passes (30 and 365 days) in this stage. They do not auto-renew and must not be marketed as recurring subscriptions. Refunds, tax invoices, GST handling, chargeback/dispute workflows, subscription cancellation, recurring mandates, dunning, and provider reconciliation jobs are not yet implemented. Partial refunds require manual review. Configure and test webhook delivery on a public HTTPS endpoint, add rate limits and operational alerts, and obtain merchant/payment compliance review before accepting live payments. Never store or proxy card numbers, CVV, UPI PINs, or other payment credentials through AstroUltra.
+
+
+## Stage 7: Razorpay administrator controls
+
+The super-admin-only endpoints are:
+- `GET /admin/billing/razorpay`: returns payment activation state, inferred test/live mode, and boolean configuration checks. It never returns API secrets.
+- `POST /admin/billing/razorpay/activation`: body contains `enabled` and optional `confirm_merchant_verified`. Payments are disabled by default. Activation requires a recognized Razorpay key mode, API secret, webhook secret, and at least one valid plan price. Live activation additionally requires the administrator to confirm that Razorpay has approved the merchant account and verified its settlement bank account.
+
+Example activation payload for test mode:
+
+```json
+{"enabled": true}
+```
+
+Example activation payload for live mode, only after Razorpay onboarding and bank verification are complete:
+
+```json
+{"enabled": true, "confirm_merchant_verified": true}
+```
+
+Disabling payments does not disable the signed webhook endpoint, so payment/refund events for existing orders can still be processed. Customer checkout is blocked while the switch is off. The switch and a minimal activation audit record are stored in the application database; provider credentials remain in protected backend environment secrets. AstroUltra does not store the proprietor's bank account details. Configure the settlement bank only through the official Razorpay merchant dashboard.
+
+The live confirmation is an administrator attestation, not an automated verification of KYC or bank ownership. Do not treat the switch as evidence that Razorpay has approved the account. Live payments must remain off until Razorpay itself has completed merchant verification and a real end-to-end test has passed.
