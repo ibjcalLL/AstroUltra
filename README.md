@@ -3,14 +3,14 @@
 AstroTrinity Ultra is a cross-platform Kivy guest application with an optional FastAPI backend.
 
 ## Project status
-The current application includes local guest numerology calculations and an optional administrator API. Customer accounts, subscription billing, premium entitlements, and the complete commercial product experience are not yet implemented.
+The repository currently includes local guest numerology calculations, an administrator API, and a customer account API foundation. The Kivy guest interface is not yet connected to customer sign-in. Subscription billing, premium entitlements, and the complete commercial product experience remain future work.
 
 ## Backend setup
 Install backend dependencies:
 ```bash
 python -m pip install -r requirements.txt
 ```
-Configure the administrator username, Argon2id password hash, OTP pepper, administrator email, and SMTP credentials as described in docs/AUTHENTICATION.md. Then start the API:
+Configure administrator credentials and SMTP as described in docs/AUTHENTICATION.md. Configure the separate ASTRO_CUSTOMER_OTP_PEPPER secret as described in docs/CUSTOMER_ACCOUNTS.md. Start the API:
 ```bash
 ASTROTRINITY_SERVER=1 python astrotrinity.py
 ```
@@ -23,5 +23,6 @@ python astrotrinity.py
 ```
 
 ## Documentation
-- Administrator authentication and API flow: docs/AUTHENTICATION.md
-- Security baseline and remaining work: docs/SECURITY.md
+- Administrator authentication: docs/AUTHENTICATION.md
+- Customer accounts API: docs/CUSTOMER_ACCOUNTS.md
+- Security baseline: docs/SECURITY.md
