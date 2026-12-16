@@ -700,7 +700,7 @@ def name_number(name):
 # =========================================================
 
 def run_android():
-    """Launch the shared Kivy interface on Android or desktop."""
+    """Launch the customer-aware Kivy interface on Android or desktop."""
     try:
         from kivy.app import App
         from kivy.metrics import dp
@@ -711,144 +711,360 @@ def run_android():
         from kivy.uix.scrollview import ScrollView
         from kivy.utils import platform as kivy_platform
         from kivy.core.window import Window
+        from kivy.clock import Clock
     except ImportError as exc:
         raise RuntimeError(
             "Kivy is required. Install Kivy to run the Android app."
         ) from exc
 
     class AstroTrinityApp(App):
+        NAVY = (0.055, 0.075, 0.16, 1)
+        PURPLE = (0.34, 0.22, 0.72, 1)
+        GOLD = (0.93, 0.72, 0.32, 1)
+        LIGHT = (0.94, 0.95, 0.99, 1)
+        INK = (0.12, 0.14, 0.22, 1)
 
         def build(self):
             self.title = APP_NAME
+            self.api = None
+            self.challenge_id = ""
+            self.customer_email = ""
             if kivy_platform not in ("android", "ios"):
-                Window.size = (430, 820)
+                Window.size = (430, 850)
+            Window.clearcolor = self.LIGHT
 
-            root = BoxLayout(
-                orientation="vertical",
-                padding=dp(14),
-                spacing=dp(10)
+            self.root_box = BoxLayout(
+                orientation="vertical", padding=dp(12), spacing=dp(8)
             )
+            header = BoxLayout(
+                orientation="vertical", size_hint_y=None, height=dp(88),
+                padding=(dp(12), dp(8)), spacing=dp(3)
+            )
+            header.canvas.before.clear()
+            from kivy.graphics import Color, Rectangle
+            with header.canvas.before:
+                Color(*self.NAVY)
+                self.header_rect = Rectangle(pos=header.pos, size=header.size)
+            header.bind(pos=self._sync_header, size=self._sync_header)
+            header.add_widget(Label(
+                text="[b]✦ ASTROTRINITY ULTRA[/b]", markup=True,
+                color=self.GOLD, font_size="20sp", halign="left"
+            ))
+            header.add_widget(Label(
+                text="Your personal cosmic companion",
+                color=(0.88, 0.9, 1, 1), font_size="12sp", halign="left"
+            ))
+            self.root_box.add_widget(header)
 
-            scroll = ScrollView()
-            content = BoxLayout(
-                orientation="vertical",
-                spacing=dp(10),
+            self.status = Label(
+                text="Welcome. Explore as a guest or sign in for your account.",
+                color=self.INK, size_hint_y=None, height=dp(38),
+                halign="left", valign="middle"
+            )
+            self.status.bind(size=lambda obj, val: setattr(obj, "text_size", val))
+            self.root_box.add_widget(self.status)
+
+            self.scroll = ScrollView()
+            self.page = BoxLayout(
+                orientation="vertical", spacing=dp(10), padding=dp(6),
                 size_hint_y=None
             )
-            content.bind(minimum_height=content.setter("height"))
+            self.page.bind(minimum_height=self.page.setter("height"))
+            self.scroll.add_widget(self.page)
+            self.root_box.add_widget(self.scroll)
 
-            content.add_widget(Label(
-                text=f"[b]{APP_NAME}[/b]\nVersion {APP_VERSION}",
-                markup=True,
-                size_hint_y=None,
-                height=dp(75)
-            ))
+            nav = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
+            for caption, target in (
+                ("Home", "home"), ("Sign in", "login"), ("Register", "register"),
+                ("Guest tools", "guest")
+            ):
+                nav.add_widget(self._button(caption, lambda _btn, p=target: self.show_page(p)))
+            self.root_box.add_widget(nav)
+            self.show_page("home")
+            return self.root_box
 
-            host_label = (
-                "Android" if kivy_platform == "android"
-                else "iOS" if kivy_platform == "ios"
-                else "Desktop"
+        def _sync_header(self, widget, _value):
+            self.header_rect.pos = widget.pos
+            self.header_rect.size = widget.size
+
+        def _label(self, text, height=dp(38), size="15sp", color=None, markup=False):
+            item = Label(
+                text=text, markup=markup, color=color or self.INK,
+                size_hint_y=None, height=height, halign="left",
+                valign="middle", font_size=size
             )
-            content.add_widget(Label(
-                text=f"Welcome — guest mode | {host_label}",
-                size_hint_y=None,
-                height=dp(45)
-            ))
+            item.bind(size=lambda obj, val: setattr(obj, "text_size", (val[0], None)))
+            return item
 
-            content.add_widget(Label(
-                text="Name Numerology",
-                size_hint_y=None,
-                height=dp(35)
-            ))
-
-            self.name_input = TextInput(
-                hint_text="Enter your name",
-                multiline=False,
-                size_hint_y=None,
-                height=dp(48)
+        def _input(self, hint, password=False, multiline=False):
+            field = TextInput(
+                hint_text=hint, password=password, multiline=multiline,
+                size_hint_y=None, height=dp(48), padding=(dp(12), dp(12)),
+                foreground_color=self.INK, background_color=(1, 1, 1, 1),
+                cursor_color=self.PURPLE
             )
-            content.add_widget(self.name_input)
+            return field
 
-            name_button = Button(
-                text="Calculate Name Number",
-                size_hint_y=None,
-                height=dp(48)
-            )
-            name_button.bind(on_release=self.calculate_name)
-            content.add_widget(name_button)
-
-            content.add_widget(Label(
-                text="Life Path Numerology",
-                size_hint_y=None,
-                height=dp(35)
-            ))
-
-            self.date_input = TextInput(
-                hint_text="Date of birth: DDMMYYYY",
-                multiline=False,
-                size_hint_y=None,
-                height=dp(48)
-            )
-            content.add_widget(self.date_input)
-
-            date_button = Button(
-                text="Calculate Life Path",
-                size_hint_y=None,
-                height=dp(48)
-            )
-            date_button.bind(on_release=self.calculate_date)
-            content.add_widget(date_button)
-
-            self.result = Label(
-                text="Your results will appear here.",
-                size_hint_y=None,
-                height=dp(90)
-            )
-            content.add_widget(self.result)
-
-            content.add_widget(Label(
-                text=(
-                    "Offline guest mode\n"
-                    "No birth profile or calculation history is saved.\n\n"
-                    "This build currently includes basic name and "
-                    "life-path numerology. Astrology engines, Panchang, "
-                    "AI, reports, subscriptions and premium modules "
-                    "require separate integration."
+        def _button(self, caption, callback, primary=True):
+            button = Button(
+                text=caption, size_hint_y=None, height=dp(48),
+                background_normal="", background_color=(
+                    self.PURPLE if primary else self.NAVY
                 ),
-                size_hint_y=None,
-                height=dp(150)
+                color=(1, 1, 1, 1), bold=True
+            )
+            button.bind(on_release=callback)
+            return button
+
+        def _add_title(self, title, subtitle=""):
+            self.page.add_widget(self._label(
+                "[b]" + title + "[/b]", dp(46), "22sp", self.NAVY, True
+            ))
+            if subtitle:
+                self.page.add_widget(self._label(subtitle, dp(48), "13sp"))
+
+        def _set_status(self, message):
+            self.status.text = message
+
+        def _run_async(self, operation, success):
+            self._set_status("Please wait…")
+            def work():
+                try:
+                    result = operation()
+                    error = None
+                except Exception as exc:
+                    result, error = None, exc
+                Clock.schedule_once(
+                    lambda _dt: success(result, error), 0
+                )
+            import threading
+            threading.Thread(target=work, daemon=True).start()
+
+        def _api_from_field(self, field):
+            from customer_api import CustomerAPI
+            self.api = CustomerAPI(field.text.strip())
+            return self.api
+
+        def show_page(self, name):
+            self.page.clear_widgets()
+            if name == "home":
+                self._add_title("Welcome to AstroTrinity", "Discover your numbers, explore your profile, and access your account.")
+                self.page.add_widget(self._label(
+                    "[b]A universe of self-discovery[/b]\n\n"
+                    "Start with free numerology tools, or create an account "
+                    "to access your personal dashboard.",
+                    dp(115), "16sp", self.INK, True
+                ))
+                self.page.add_widget(self._button(
+                    "Open my dashboard" if self.api and self.api.token else "Sign in to your account",
+                    lambda *_: self.show_page("dashboard" if self.api and self.api.token else "login")
+                ))
+                self.page.add_widget(self._button(
+                    "Create a free account", lambda *_: self.show_page("register"), False
+                ))
+                self.page.add_widget(self._button(
+                    "Explore guest tools", lambda *_: self.show_page("guest"), False
+                ))
+                self.page.add_widget(self._label(
+                    "Account security: customer passwords and verification are handled by the secure API. "
+                    "Your sign-in token stays in memory for this app session.",
+                    dp(90), "12sp"
+                ))
+            elif name == "login":
+                self._login_page()
+            elif name == "register":
+                self._register_page()
+            elif name == "verify":
+                self._verify_page()
+            elif name == "dashboard":
+                self._dashboard_page()
+            elif name == "profile":
+                self._profile_page()
+            elif name == "guest":
+                self._guest_page()
+
+        def _login_page(self):
+            self._add_title("Sign in", "Welcome back. Enter your account details.")
+            self.api_base = self._input("Secure API address (https://api.example.com)")
+            from os import getenv
+            self.api_base.text = getenv("ASTRO_API_BASE_URL", "")
+            self.email_input = self._input("Email address")
+            self.password_input = self._input("Password", password=True)
+            for widget in (self.api_base, self.email_input, self.password_input):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Sign in securely", self._do_login))
+            self.page.add_widget(self._label("New here? Use Register to create an account.", dp(42), "13sp"))
+
+        def _do_login(self, *_):
+            try:
+                api = self._api_from_field(self.api_base)
+            except Exception as exc:
+                self._set_status(str(exc))
+                return
+            email, password = self.email_input.text.strip(), self.password_input.text
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.api = type(api)(api.base_url, token=result.get("access_token"))
+                self.customer_email = email
+                self._set_status("Signed in. Loading your dashboard…")
+                self._run_async(self.api.profile, self._profile_loaded)
+            self._run_async(lambda: api.login(email, password), complete)
+
+        def _profile_loaded(self, profile, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.customer_email = profile.get("email", self.customer_email)
+            self.show_page("dashboard")
+            self._set_status("You are signed in.")
+
+        def _register_page(self):
+            self._add_title("Create your account", "Register with a valid email address. A verification code will be sent.")
+            self.api_base = self._input("Secure API address (https://api.example.com)")
+            from os import getenv
+            self.api_base.text = getenv("ASTRO_API_BASE_URL", "")
+            self.email_input = self._input("Email address")
+            self.password_input = self._input("Create password (at least 12 characters)", password=True)
+            self.confirm_input = self._input("Confirm password", password=True)
+            for widget in (self.api_base, self.email_input, self.password_input, self.confirm_input):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Create account", self._do_register))
+
+        def _do_register(self, *_):
+            if self.password_input.text != self.confirm_input.text:
+                self._set_status("Passwords do not match.")
+                return
+            try:
+                api = self._api_from_field(self.api_base)
+            except Exception as exc:
+                self._set_status(str(exc))
+                return
+            email, password = self.email_input.text.strip(), self.password_input.text
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.challenge_id = result.get("challenge_id", "")
+                self.customer_email = email
+                self._set_status("If eligible, a verification email has been sent.")
+                self.show_page("verify")
+            self._run_async(lambda: api.register(email, password), complete)
+
+        def _verify_page(self):
+            self._add_title("Verify your email", "Enter the six-digit code sent to " + (self.customer_email or "your email") + ".")
+            self.code_input = self._input("6-digit verification code")
+            self.page.add_widget(self.code_input)
+            self.page.add_widget(self._button("Verify email", self._do_verify))
+            self.page.add_widget(self._button(
+                "Back to sign in", lambda *_: self.show_page("login"), False
             ))
 
-            scroll.add_widget(content)
-            root.add_widget(scroll)
+        def _do_verify(self, *_):
+            if not self.challenge_id:
+                self._set_status("Please register again to request a new verification code.")
+                return
+            api = self.api
+            code = self.code_input.text.strip()
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self._set_status("Email verified. You can now sign in.")
+                self.show_page("login")
+            self._run_async(lambda: api.verify_email(self.challenge_id, code), complete)
 
-            return root
+        def _dashboard_page(self):
+            self._add_title("Your dashboard", "A calm space for your personal journey.")
+            self.page.add_widget(self._label(
+                "Welcome, " + (self.customer_email or "member"),
+                dp(58), "17sp", self.PURPLE
+            ))
+            self.page.add_widget(self._button("My profile", lambda *_: self.show_page("profile")))
+            self.page.add_widget(self._button("Free numerology tools", lambda *_: self.show_page("guest"), False))
+            self.page.add_widget(self._label(
+                "Your account is connected. Personal reports, saved readings, astrology modules, "
+                "and subscription features will be introduced in later stages.",
+                dp(105), "13sp"
+            ))
+            self.page.add_widget(self._button("Sign out", self._do_logout, False))
+
+        def _profile_page(self):
+            self._add_title("My profile", "Manage your basic account preferences.")
+            self.display_name = self._input("Display name")
+            self.timezone = self._input("Timezone (e.g. Asia/Kolkata)")
+            self.locale = self._input("Language / locale (e.g. en)")
+            self.timezone.text = "Asia/Kolkata"
+            self.locale.text = "en"
+            for widget in (self.display_name, self.timezone, self.locale):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Save profile", self._save_profile))
+            self.page.add_widget(self._button("Back to dashboard", lambda *_: self.show_page("dashboard"), False))
+            self._run_async(self.api.profile, self._fill_profile)
+
+        def _fill_profile(self, profile, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.display_name.text = profile.get("display_name", "")
+            self.timezone.text = profile.get("timezone", "Asia/Kolkata")
+            self.locale.text = profile.get("locale", "en")
+
+        def _save_profile(self, *_):
+            values = (
+                self.display_name.text.strip(),
+                self.timezone.text.strip(),
+                self.locale.text.strip()
+            )
+            self._run_async(
+                lambda: self.api.update_profile(*values),
+                lambda result, error: self._set_status(
+                    str(error) if error else "Profile saved successfully."
+                )
+            )
+
+        def _do_logout(self, *_):
+            api = self.api
+            def complete(_result, error):
+                self.api = None
+                self.customer_email = ""
+                self.show_page("home")
+                self._set_status(str(error) if error else "You have signed out.")
+            if api:
+                self._run_async(api.logout, complete)
+            else:
+                complete({}, None)
+
+        def _guest_page(self):
+            self._add_title("Free numerology tools", "These calculations run locally on this device.")
+            self.name_input = self._input("Enter your name")
+            self.date_input = self._input("Date of birth: DDMMYYYY")
+            self.page.add_widget(self._label("Name numerology", dp(32), "16sp", self.PURPLE))
+            self.page.add_widget(self.name_input)
+            self.page.add_widget(self._button("Calculate name number", self.calculate_name))
+            self.page.add_widget(self._label("Life path numerology", dp(32), "16sp", self.PURPLE))
+            self.page.add_widget(self.date_input)
+            self.page.add_widget(self._button("Calculate life path", self.calculate_date))
+            self.result = self._label("Your result will appear here.", dp(70), "16sp", self.NAVY)
+            self.page.add_widget(self.result)
+            self.page.add_widget(self._label(
+                "Guest calculations are not saved to an account.",
+                dp(45), "12sp"
+            ))
 
         def calculate_name(self, *_):
             name = self.name_input.text.strip()
-
             if not name:
                 self.result.text = "Please enter a name."
                 return
-
-            result = name_number(name)
-            self.result.text = (
-                f"Name Number: {result}\n"
-                "Local calculation. Not saved."
-            )
+            self.result.text = "Name Number: " + str(name_number(name))
 
         def calculate_date(self, *_):
             result = life_path_number(self.date_input.text.strip())
-
-            if result is None:
-                self.result.text = (
-                    "Enter a valid date in DDMMYYYY format."
-                )
-                return
-
             self.result.text = (
-                f"Life Path Number: {result}\n"
-                "Local calculation. Not saved."
+                "Life Path Number: " + str(result)
+                if result is not None else "Enter a valid date in DDMMYYYY format."
             )
 
     AstroTrinityApp().run()
