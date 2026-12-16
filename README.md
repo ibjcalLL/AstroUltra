@@ -4,7 +4,7 @@ AstroUltra (AstroTrinity Ultra) is a Kivy-based Android/desktop client with an o
 
 ## Current capabilities
 
-- **Accounts and security:** customer registration, email verification, sign-in, profile, password recovery, session revocation and self-service account deletion; separate hidden-identity administrator password + email OTP authentication.
+- **Accounts and security:** customer registration, email verification, sign-in, profile, password recovery, session revocation and self-service account deletion; hidden-identity administrator email OTP authentication (no username or password prompt).
 - **Admin console:** customer search and account actions, Destini FAQ moderation, consultation review and Razorpay activation controls.
 - **Payments:** Razorpay order creation, server-side signature/payment verification, signed webhook processing and fixed-duration premium entitlements. These are one-time 30/365-day passes, not auto-renewing subscriptions.
 - **Destini Designer:** English, Bengali and Hindi FAQ mode; signed-in cloud conversational AI; shared approved FAQ moderation; conversation history/export/deletion; Yantra and Mantra remedy navigation.
