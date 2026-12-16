@@ -64,6 +64,35 @@ class CustomerAPITests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://api.example.com/billing/checkout")
         self.assertEqual(request.get_header("Authorization"), "Bearer customer-token")
 
+    def test_public_folklore_methods_encode_filters_and_language(self):
+        api = CustomerAPI("https://api.example.com")
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, _limit): return b'{"stories":[],"total":0,"page":1,"pages":1}'
+            def geturl(self): return "https://api.example.com/folk/stories"
+        with patch("customer_api.urlopen", return_value=Response()) as mocked:
+            api.folk_stories(search="Behula & Lakhindar", region="West Bengal",
+                             language="bn", page=2, page_size=5)
+        request = mocked.call_args.args[0]
+        self.assertIn("language=bn", request.full_url)
+        self.assertIn("search=Behula+%26+Lakhindar", request.full_url)
+        self.assertIsNone(request.get_header("Authorization"))
+
+    def test_public_story_detail_encodes_id_and_rejects_unknown_language(self):
+        api = CustomerAPI("https://api.example.com")
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, _limit): return b'{"id":"story-1"}'
+            def geturl(self): return "https://api.example.com/folk/stories/story%2F1?language=hi"
+        with patch("customer_api.urlopen", return_value=Response()) as mocked:
+            api.folk_story("story/1", "hi")
+        self.assertIn("/folk/stories/story%2F1?language=hi",
+                      mocked.call_args.args[0].full_url)
+        with self.assertRaises(CustomerAPIError):
+            api.folk_story("story-1", "fr")
+
     def test_cross_origin_redirect_is_rejected(self):
         api = CustomerAPI("https://api.example.com")
         class Response:

@@ -80,17 +80,26 @@ def list_stories(search="", region="", state="", genre="", language="en",
                           values + [page_size, (page-1)*page_size]).fetchall()
     items = [_row(row) for row in rows]
     for item in items:
-        if language == "bn":
-            item["display_title"] = item["title_bn"] or item["title"]
-            item["display_description"] = item["description_bn"] or item["description"]
-        elif language == "hi":
-            item["display_title"] = item["title_hi"] or item["title"]
-            item["display_description"] = item["description_hi"] or item["description"]
-        else:
-            item["display_title"] = item["title"]
-            item["display_description"] = item["description"]
+        item.update(localize_story(item, language))
     return {"stories": items, "total": total, "page": page,
             "page_size": page_size, "pages": pages}
+
+def localize_story(item, language="en"):
+    if not item:
+        return None
+    if language not in ("en", "bn", "hi"):
+        raise ValueError("Language must be en, bn or hi.")
+    item = dict(item)
+    if language == "bn":
+        item["display_title"] = item.get("title_bn") or item["title"]
+        item["display_description"] = item.get("description_bn") or item["description"]
+    elif language == "hi":
+        item["display_title"] = item.get("title_hi") or item["title"]
+        item["display_description"] = item.get("description_hi") or item["description"]
+    else:
+        item["display_title"] = item["title"]
+        item["display_description"] = item["description"]
+    return item
 
 def get_story(story_id, include_drafts=False, db_path=None):
     init_db(db_path)
@@ -164,11 +173,16 @@ def create_folk_public_router():
             raise HTTPException(status_code=422, detail="Language must be en, bn or hi.")
         return list_stories(search, region, state, genre, language, page, page_size)
     @router.get("/stories/{story_id}")
-    def public_story(story_id: str):
+    def public_story(story_id: str, language: str = "en"):
+        if language not in ("en","bn","hi"):
+            raise HTTPException(status_code=422, detail="Language must be en, bn or hi.")
         item = get_story(story_id)
         if not item:
             raise HTTPException(status_code=404, detail="Story not found.")
-        return item
+        try:
+            return localize_story(item, language)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
     return router
 
 def create_folk_admin_router(validate_admin_session):
