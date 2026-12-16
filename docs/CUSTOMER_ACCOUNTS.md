@@ -96,3 +96,15 @@ The Kivy client now includes account registration, email verification, sign-in, 
 Set `ASTRO_API_BASE_URL` to the public HTTPS API origin, or enter it on the sign-in/registration screen. Plain HTTP is accepted only for localhost development. Android builds request the INTERNET permission. The access token is kept in app memory and is not written to disk; closing the app therefore requires the customer to sign in again. Password recovery and account deletion are not yet exposed in the Kivy screens.
 
 The UI is an initial functional integration, not a final store-ready design. Test it on target Android devices and desktop platforms, including network failure, email verification, and session expiry, before release.
+
+
+## Stage 5: account recovery and deletion
+
+The customer app now exposes:
+- Password recovery from the sign-in screen. The API returns a generic eligibility message and a challenge ID; only an eligible verified account receives a recovery email.
+- Password reset using the email OTP, with the existing minimum password length and challenge expiry/attempt limits.
+- Self-service account deletion from the signed-in dashboard. The customer must re-enter the current password before deletion is performed.
+
+The `DELETE /customer/auth/account` endpoint requires a valid customer bearer session and current password. It deletes the customer record, email challenges, sessions, and email-keyed login-limit record. Related admin audit rows are retained without the customer foreign key and marked as an account deletion, avoiding direct account linkage. The deletion action cannot be undone. This is not a substitute for defining a legally compliant retention schedule for backups, logs, billing records, and statutory records.
+
+Password reset revokes all active sessions. Account deletion is intentionally explicit and requires both an authenticated session and password confirmation. Deployments should still add IP/device rate limiting, abuse monitoring, and a clear privacy/retention policy before production.

@@ -106,6 +106,26 @@ class CustomerAPI:
             authenticated=True
         )
 
+    def forgot_password(self, email):
+        return self.request("/customer/auth/forgot-password", {
+            "email": email.strip()
+        })
+
+    def reset_password(self, challenge_id, code, new_password):
+        return self.request("/customer/auth/reset-password", {
+            "challenge_id": challenge_id,
+            "code": code.strip(),
+            "new_password": new_password
+        })
+
+    def delete_account(self, password):
+        return self.request(
+            "/customer/auth/account",
+            {"password": password},
+            method="DELETE",
+            authenticated=True
+        )
+
     def logout(self):
         if not self.token:
             return {"status": "logged_out"}

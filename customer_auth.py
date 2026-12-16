@@ -338,6 +338,10 @@ class ForgotPasswordRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
 
 
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
 class ResetPasswordRequest(BaseModel):
     challenge_id: str = Field(min_length=20, max_length=200)
     code: str = Field(min_length=6, max_length=6)
@@ -492,6 +496,38 @@ def create_customer_router():
             "challenge_id": challenge_id,
             "expires_in": CUSTOMER_OTP_TTL
         }
+
+    @router.delete("/account")
+    def delete_account(
+        data: DeleteAccountRequest,
+        authorization: str = Header(default="")
+    ):
+        token_hash, session = _validate_customer_session(authorization)
+        customer_id = session["customer_id"]
+        with _db() as db:
+            customer = db.execute(
+                "SELECT email, password_hash FROM customers WHERE id = ?",
+                (customer_id,)
+            ).fetchone()
+        if not customer or not verify_customer_password(customer["password_hash"], data.password):
+            raise HTTPException(status_code= 401, detail="Password confirmation failed.")
+        login_key = _login_key(customer["email"])
+        with _db() as db:
+            # Remove dependent authentication records before deleting the account.
+            db.execute("DELETE FROM customer_email_challenges WHERE customer_id = ?", (customer_id,))
+            db.execute("DELETE FROM customer_sessions WHERE customer_id = ?", (customer_id,))
+            # Retain audit history without retaining a direct customer foreign key.
+            audit_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'customer_admin_audit'"
+            ).fetchone()
+            if audit_table:
+                db.execute(
+                    "UPDATE customer_admin_audit SET customer_id = NULL, detail = 'account deleted' WHERE customer_id = ?",
+                    (customer_id,)
+                )
+            db.execute("DELETE FROM customers WHERE id = ?", (customer_id,))
+            db.execute("DELETE FROM customer_login_limits WHERE login_key = ?", (login_key,))
+        return {"status": "account_deleted", "message": "Your account and active sessions have been deleted."}
 
     @router.post("/reset-password")
     def reset_password(data: ResetPasswordRequest):
