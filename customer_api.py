@@ -210,3 +210,12 @@ class CustomerAPI:
 
     def wellness_due_alerts(self):
         return self.request("/wellness/alerts/due", authenticated=True)
+
+    def comparative_reading(self, payload):
+        """Calculate the all-in-one astrology/KP/numerology/palmistry comparison."""
+        return self.request(
+            "/comparative/reading", payload, authenticated=True
+        )
+
+    def comparative_methods(self):
+        return self.request("/comparative/methods", authenticated=True)

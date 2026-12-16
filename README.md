@@ -1,6 +1,6 @@
 # AstroUltra
 
-AstroUltra (AstroTrinity Ultra) is a Kivy-based Android/desktop client with an optional FastAPI service. The current product foundation combines customer accounts, administrator operations, paid-access plumbing, Destini Designer, wellness tools and local numerology.
+AstroUltra (AstroTrinity Ultra) is a Kivy-based Android/desktop client with an optional FastAPI service. The current product foundation combines customer accounts, administrator operations, paid-access plumbing, Destini Designer, wellness tools and multi-method astrology, KP, numerology and palmistry comparisons.
 
 ## Current capabilities
 
@@ -12,9 +12,13 @@ AstroUltra (AstroTrinity Ultra) is a Kivy-based Android/desktop client with an o
 - **Guest tools:** local name numerology and life-path numerology.
 - **Explore your Curiosity:** the original 25-entry offline starter dashboard, five genres and five entries per page. The later folklore CMS and cloud-reader stages are intentionally excluded from this AstroUltra release line and are reserved for a separate app.
 
-## Important product scope
+## Astrology calculation scope
 
-The current codebase is **not yet a complete Vedic astrology calculation suite**. It does not currently implement a verified ephemeris-based birth chart/Kundli engine, Panchang, planetary transit calculations, horoscope generation from chart placements, or compatibility matching. Destini Designer provides conversational astrology guidance and traditional FAQ content; it must not be presented as a substitute for those calculations. Astrology content is reflective/traditional, not guaranteed prediction.
+Stage 21 adds an initial ephemeris-based comparative chart engine: six astrology frameworks, five KP calculation layers, five numerology methods and five manual-observation palmistry approaches. Panchang, full divisional-chart coverage, Vimshottari period timelines, transit forecasting, synastry/compatibility and detailed event-question judgement remain separate future modules. Destini Designer remains the conversational assistant, not a substitute for chart calculations. Astrology and palmistry interpretations are traditional/reflective, not guaranteed predictions.
+
+## All-in-One Comparative Predictions
+
+The signed-in customer dashboard includes six astrology methods, five KP methods, five numerology methods and five palmistry methods, with a cross-discipline comparison and one-second birth-time sensitivity report. See [Comparative Prediction Workspace](docs/COMPARATIVE_PREDICTION.md) for supported methods, inputs, limitations and the mandatory Swiss Ephemeris licensing decision before commercial/public release.
 
 ## Run locally
 
@@ -30,7 +34,7 @@ Run the API in a development environment after configuring the required administ
 ASTROTRINITY_SERVER=1 python astrotrinity.py
 ```
 
-The API listens on `ASTRO_API_HOST` (default `0.0.0.0`) and `PORT` (default `8000`). Health check: `GET /health`. Interactive API docs are disabled in the app configuration.
+The API listens on `ASTRO_API_HOST` (default `127.0.0.1`) and `PORT` (default `8000`). Health check: `GET /health`. Interactive API docs are disabled in the app configuration.
 
 Install Kivy separately for desktop development, then run:
 
@@ -55,3 +59,8 @@ The Android entry point is `main.py`; Buildozer settings are in `buildozer.spec`
 ## Release status
 
 Feature work is maintained on draft pull requests and is not automatically merged into `main`. The current release-readiness branch consolidates documentation/configuration and repairs the Android build workflow; it does not certify live SMTP, Razorpay, AI-provider, Android device or production deployment behavior. Before public launch, complete every applicable item in [the release checklist](docs/DEPLOYMENT.md#release-checklist).
+
+
+## Premium product experience
+
+Stage 22 introduces a cosmic-luxury visual system, persistent five-destination navigation, customer discovery and personal dashboards, and a grouped administrator command centre. See [Product Experience](docs/PRODUCT_EXPERIENCE.md) for the design system, conversion principles and remaining release gates.
