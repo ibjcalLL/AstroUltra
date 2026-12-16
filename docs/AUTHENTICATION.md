@@ -4,13 +4,14 @@
 
 Administrator sign-in is passwordless. The app displays an **Admin Login** button; selecting it requests a six-digit, single-use email OTP sent to the configured administrator email. The app does not ask for or transmit an administrator username or password.
 
-The OTP is generated with Python's cryptographic random generator. Only an HMAC-SHA256 digest is stored, using the separate `ASTRO_OTP_PEPPER` secret. Codes expire after five minutes, are single-use, allow at most five attempts, and have a 60-second resend cooldown. Repeated invalid attempts trigger a temporary 15-minute lock. Successful verification issues an opaque bearer token; the database stores only its SHA-256 hash. Sessions have a 15-minute idle timeout and an eight-hour absolute lifetime. Logout revokes the session.
+The OTP is generated with Python's cryptographic random generator. Only an HMAC-SHA256 digest is stored, using the separate `ASTRO_OTP_PEPPER` secret. Codes are sent to the primary administrator email and, when configured, copied to the recovery mailbox. Access to either inbox is sufficient to complete login. Codes expire after five minutes, are single-use, allow at most five attempts, and have a 60-second resend cooldown. Repeated invalid attempts trigger a temporary 15-minute lock. Successful verification issues an opaque bearer token; the database stores only its SHA-256 hash. Sessions have a 15-minute idle timeout and an eight-hour absolute lifetime. Logout revokes the session.
 
 ## Required server environment
 
 Set these values in the deployment secret manager or protected environment. Never commit real values to Git:
 
-- `ASTRO_ADMIN_EMAIL`: registered administrator OTP destination.
+- `ASTRO_ADMIN_EMAIL`: primary registered administrator OTP destination.
+- `ASTRO_ADMIN_RECOVERY_EMAIL`: optional recovery mailbox that receives a copy of each admin OTP. Anyone with access to this mailbox can also complete administrator login, so protect it as a second admin credential.
 - `ASTRO_OTP_PEPPER`: long, random secret used to HMAC OTP values.
 - `ASTRO_SMTP_FROM`: verified sender address.
 - `ASTRO_SMTP_HOST` and `ASTRO_SMTP_PORT`: SMTP server and port (port defaults to 587).
