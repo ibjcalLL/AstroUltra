@@ -26,3 +26,7 @@ python astrotrinity.py
 - Administrator authentication: docs/AUTHENTICATION.md
 - Customer accounts API: docs/CUSTOMER_ACCOUNTS.md
 - Security baseline: docs/SECURITY.md
+
+## Customer profile and administration (Stage 3)
+
+Customer profile fields are available through `/customer/profile`. The super-admin API provides customer search, status management, session revocation, and a customer-management audit feed. See `docs/CUSTOMER_ACCOUNTS.md` for endpoint details. These APIs are backend foundations; the Kivy screens and delegated staff accounts are not yet implemented.

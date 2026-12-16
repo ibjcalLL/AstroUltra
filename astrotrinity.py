@@ -475,9 +475,24 @@ def run_server():
         redoc_url=None
     )
 
-    # Customer accounts are isolated from the administrator authentication flow.
-    from customer_auth import create_customer_router
+    # Customer identity and administration remain separate from admin login.
+    from customer_auth import create_customer_router, _validate_customer_session
+    from customer_admin import (
+        create_customer_profile_router,
+        create_customer_admin_router,
+        create_customer_audit_router,
+    )
     app.include_router(create_customer_router())
+    app.include_router(create_customer_profile_router(_validate_customer_session))
+
+    def _validate_admin_for_customer_tools(authorization):
+        try:
+            return validate_admin_session(authorization)
+        except PermissionError:
+            raise
+
+    app.include_router(create_customer_admin_router(_validate_admin_for_customer_tools))
+    app.include_router(create_customer_audit_router(_validate_admin_for_customer_tools))
 
     class LoginRequest(BaseModel):
         # Admin access requires the configured username, Argon2id password,
