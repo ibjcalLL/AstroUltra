@@ -13,8 +13,8 @@ The client communicates with the service through `ASTRO_API_BASE_URL`. Use a pub
 1. Use a supported Python 3.11 runtime and a dedicated, unprivileged service account.
 2. Install dependencies with `python -m pip install -r requirements.txt`.
 3. Create a persistent private data directory owned by the service account (for example `/var/lib/astroultra`).
-4. Configure the variables in `.env.example` through the hosting provider's secret manager. Use separate, high-entropy values for `ASTRO_OTP_PEPPER` and `ASTRO_CUSTOMER_OTP_PEPPER`.
-5. Configure SMTP and verify SPF, DKIM and DMARC for the sender domain. Test admin and customer email OTP delivery.
+4. Configure the variables in `.env.example` through the hosting provider secret manager. Set ASTRO_ADMIN_EMAIL to the primary admin mailbox and ASTRO_ADMIN_RECOVERY_EMAIL to the separate recovery mailbox. The configured admin addresses are pppal.ju@gmail.com and ibjcal.literarylanguage@gmail.com. Use separate, high-entropy values for ASTRO_OTP_PEPPER and ASTRO_CUSTOMER_OTP_PEPPER. The admin password hash is optional; email OTP is compulsory.
+5. Configure SMTP and verify SPF, DKIM and DMARC for the sender domain. Test primary admin OTP, recovery admin OTP, and customer email OTP delivery.
 6. Start the service using `ASTROTRINITY_SERVER=1 python astrotrinity.py`, with `ASTRO_API_HOST=127.0.0.1` behind a local reverse proxy, or bind only to a private service network. Set `PORT` to the platform-provided port.
 7. Route the public HTTPS origin to the service and configure `ASTRO_API_BASE_URL` in the client build/release environment.
 8. Confirm `GET /health` returns status `online`. This is a liveness check, not a full dependency/readiness check.

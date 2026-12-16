@@ -159,6 +159,65 @@ class BillingTests(unittest.TestCase):
             billing.require_customer_entitlement(self.customer_id)
         self.assertEqual(raised.exception.status_code, 403)
 
+    def _checkout_launch(self):
+        self._insert_order()
+        with billing._db() as db:
+            row = db.execute(
+                "SELECT * FROM billing_orders WHERE provider_order_id = ?",
+                ("order_test_123",)
+            ).fetchone()
+        response = billing._checkout_response(row)
+        return response
+
+    def test_hosted_checkout_page_is_short_lived_and_does_not_expose_secret(self):
+        checkout = self._checkout_launch()
+        router = billing.create_billing_router(
+            lambda authorization: (None, {"customer_id": self.customer_id})
+        )
+        page = next(
+            route.endpoint for route in router.routes
+            if getattr(route, "path", "") == "/billing/checkout-session/{token}"
+        )
+        response = page(checkout["checkout_token"])
+        self.assertIn("checkout.razorpay.com/v1/checkout.js", response.body.decode("utf-8"))
+        self.assertIn("order_test_123", response.body.decode("utf-8"))
+        self.assertNotIn("test-razorpay-secret", response.body.decode("utf-8"))
+        self.assertGreater(checkout["checkout_expires_at"], int(time.time()))
+
+    def test_checkout_session_rejects_invalid_token(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as raised:
+            billing._checkout_session("!" * 40)
+        self.assertIn(raised.exception.status_code, (404, 410))
+
+    def test_hosted_checkout_verifies_captured_payment_and_grants_access(self):
+        checkout = self._checkout_launch()
+        signature = hmac.new(
+            b"test-razorpay-secret",
+            b"order_test_123|pay_test456",
+            hashlib.sha256
+        ).hexdigest()
+        request = billing.CheckoutSessionVerifyRequest(
+            razorpay_payment_id="pay_test456",
+            razorpay_signature=signature
+        )
+        with patch.object(billing, "_verify_provider_payment", return_value={
+            "order_id": "order_test_123",
+            "status": "captured",
+            "amount": 19900,
+            "currency": "INR",
+            "id": "pay_test456",
+        }):
+            result = billing._verify_checkout_session(checkout["checkout_token"], request)
+        self.assertEqual(result["status"], "paid")
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
+        with billing._db() as db:
+            consumed = db.execute(
+                "SELECT consumed FROM billing_checkout_sessions WHERE token_hash = ?",
+                (hashlib.sha256(checkout["checkout_token"].encode("utf-8")).hexdigest(),)
+            ).fetchone()["consumed"]
+        self.assertEqual(consumed, 1)
+
     def _webhook_endpoint(self):
         router = billing.create_billing_router(lambda authorization: (None, {"customer_id": self.customer_id}))
         return next(
@@ -219,23 +278,43 @@ class BillingTests(unittest.TestCase):
         self.assertEqual(self._call_webhook(endpoint, "evt_retry_001", payload)["status"], "accepted")
         self.assertTrue(billing.customer_has_entitlement(self.customer_id))
 
-    def test_refund_entitlement_revocation_is_supported(self):
+    def test_partial_refunds_accumulate_before_entitlement_revocation(self):
         self._insert_order()
         billing._activate_paid_order("order_test_123", "pay_test_456", 19900, "INR")
+        first = {"id": "rfnd_test_001", "payment_id": "pay_test_456",
+                 "amount": 10000, "status": "processed"}
+        self.assertTrue(billing._apply_processed_refund(first))
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
         with billing._db() as db:
-            db.execute(
-                "UPDATE billing_orders SET status = 'refunded' WHERE provider_order_id = ?",
-                ("order_test_123",)
-            )
-            db.execute(
-                "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
-                ("a" * 32,)
-            )
             status = db.execute(
-                "SELECT status FROM customer_entitlements WHERE source_order_id = ?",
-                ("a" * 32,)
+                "SELECT status FROM billing_orders WHERE provider_order_id = ?",
+                ("order_test_123",)
             ).fetchone()["status"]
-        self.assertEqual(status, "revoked")
+        self.assertEqual(status, "partially_refunded")
+        # A repeated refund ID must not be counted twice.
+        self.assertTrue(billing._apply_processed_refund(first))
+        self.assertTrue(billing.customer_has_entitlement(self.customer_id))
+        second = {"id": "rfnd_test_002", "payment_id": "pay_test_456",
+                  "amount": 9900, "status": "processed"}
+        self.assertTrue(billing._apply_processed_refund(second))
+        self.assertFalse(billing.customer_has_entitlement(self.customer_id))
+        with billing._db() as db:
+            status = db.execute(
+                "SELECT status FROM billing_orders WHERE provider_order_id = ?",
+                ("order_test_123",)
+            ).fetchone()["status"]
+            refunded = db.execute(
+                "SELECT SUM(amount_paise) FROM billing_refunds WHERE payment_id = ?",
+                ("pay_test_456",)
+            ).fetchone()[0]
+        self.assertEqual(status, "refunded")
+        self.assertEqual(refunded, 19900)
+
+    def test_unprocessed_or_invalid_refund_is_rejected(self):
+        self.assertFalse(billing._apply_processed_refund({
+            "id": "rfnd_test_003", "payment_id": "pay_test_456",
+            "amount": 1000, "status": "pending"
+        }))
 
 
 if __name__ == "__main__":

@@ -4,11 +4,13 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "astrotrinity.py"
+      - "*.py"
       - "main.py"
       - "buildozer.spec"
       - "android/**"
       - "android_alarm.py"
+      - "scripts/**"
+      - "tests/**"
       - ".github/workflows/build-auto.yml"
   push:
     branches:
@@ -16,12 +18,16 @@ on:
       - master
       - feature/stage-16-folk-myths-explorer
       - release/stage-19-commercial-readiness
+      - feature/stage-23-premium-membership
+      - feature/stage-26-online-first-android
     paths:
-      - "astrotrinity.py"
+      - "*.py"
       - "main.py"
       - "buildozer.spec"
       - "android/**"
       - "android_alarm.py"
+      - "scripts/**"
+      - "tests/**"
       - ".github/workflows/build-auto.yml"
 
 permissions:
@@ -33,7 +39,7 @@ concurrency:
 
 jobs:
   android-build:
-    name: Build debug APK
+    name: Build and inspect Android 12+ universal APK
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     env:
@@ -58,55 +64,132 @@ jobs:
       - name: Install system build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            build-essential git zip unzip autoconf automake libtool \
-            pkg-config cmake ccache zlib1g-dev libffi-dev libssl-dev \
-            libncurses5-dev libncursesw5-dev libltdl-dev gettext
+          sudo apt-get install -y build-essential git zip unzip autoconf automake libtool pkg-config cmake ccache zlib1g-dev libffi-dev libssl-dev libncurses5-dev libncursesw5-dev libltdl-dev gettext
 
-      - name: Verify app and Buildozer configuration
+      - name: Verify app and Android compatibility configuration
         run: |
           test -f astrotrinity.py
           test -f main.py
           test -f android/extra_manifest.xml
+          grep -q WellnessAlarmReceiver android/extra_manifest.xml
+          grep -q WellnessBootReceiver android/extra_manifest.xml
           python - <<'PY'
           import configparser
           config = configparser.ConfigParser()
           if not config.read("buildozer.spec"):
               raise SystemExit("Could not read buildozer.spec")
-          for section in ("buildozer", "app"):
-              if not config.has_section(section):
-                  raise SystemExit(f"Missing [{section}] section in buildozer.spec")
           app = config["app"]
-          for key in ("title", "package.name", "package.domain", "source.dir", "requirements"):
-              if not app.get(key, "").strip():
-                  raise SystemExit(f"Missing app setting: {key}")
-          if "pyjnius" not in app.get("requirements", ""):
-              raise SystemExit("Android native alarm bridge requires pyjnius")
-          print("Buildozer configuration is structurally valid.")
+          assert app.get("version") == "9.0.2", "Unexpected app version"
+          assert app.get("android.api") == "36", "Expected stable target API 36"
+          assert app.get("android.minapi") == "31", "Expected Android 12 minimum (API 31)"
+          assert app.get("android.extra_manifest_application_xml") == "android/extra_manifest.xml", "Wellness receivers must be injected into the application manifest"
+          archs = {x.strip() for x in app.get("android.archs", "").split(",")}
+          assert {"arm64-v8a", "armeabi-v7a"}.issubset(archs), "Both ARM ABIs are required"
+          assert "python3" in app.get("requirements", ""), "python3 requirement is required"
+          assert "pyjnius" in app.get("requirements", ""), "pyjnius is required"
+          print("PASS: Android 12+; stable API 36 target; 32/64-bit ARM")
           PY
+
+      - name: Enforce Android security and ABI settings
+        run: python scripts/check_android_security.py
+
+      - name: Compile Python application modules
+        run: python -m compileall -q main.py astrotrinity.py destini_designer.py
 
       - name: Install Buildozer
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          python -m pip install buildozer==1.5.0 Cython==0.29.36 virtualenv
+          python -m pip install "git+https://github.com/AndreMiras/buildozer.git@4edaffb1f7c9921fb36e611974606d2e11397449" Cython==0.29.36 virtualenv
 
-      - name: Build debug APK
+      # Patch Buildozer before any Android SDK operation. Otherwise its first
+      # update command selects unavailable preview Build Tools (38.0.0rc1).
+      - name: Exclude preview Android SDK Build Tools
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import buildozer.targets.android as android
+          source = Path(android.__file__)
+          content = source.read_text()
+          old = "            build_tools_versions.append(parse(version))"
+          new = (
+              "            if any(tag in version.lower() for tag in ('rc', 'alpha', 'beta', 'preview')):\n"
+              "                continue\n"
+              "            build_tools_versions.append(parse(version))"
+          )
+          if old not in content:
+              raise SystemExit("Buildozer Build Tools selection code changed; refusing an unsafe patch")
+          source.write_text(content.replace(old, new, 1))
+          print(f"Patched stable Build Tools selection in {source}")
+          PY
+
+      # Prepare python-for-android, then disable optional OpenMP in libthorvg.
+      # The pinned NDK does not expose the libomp path assumed by this upstream recipe.
+      - name: Prepare python-for-android without optional OpenMP runtime
+        run: |
+          buildozer android update
+          python - <<'PY'
+          from pathlib import Path
+          recipe = Path(".buildozer/android/platform/python-for-android/pythonforandroid/recipes/libthorvg/__init__.py")
+          if not recipe.is_file():
+              raise SystemExit(f"Expected python-for-android recipe not found: {recipe}")
+          source = recipe.read_text()
+          replacements = [
+              ('        "-Dextra=opengl_es,lottie_exp,openmp",',
+               '        "-Dextra=opengl_es,lottie_exp",'),
+              ('        "libomp.so": "install/lib"\n', ''),
+              ('            # copy libomp.so\n'
+               '            arch_map = {\n'
+               '                "arm64-v8a": "aarch64",\n'
+               '                "armeabi-v7a": "arm",\n'
+               '                "x86": "i386",\n'
+               '                "x86_64": "x86_64",\n'
+               '            }\n'
+               '            lib_arch = arch_map[arch.arch]\n'
+               '            # clang version directory is variable, so glob it\n'
+               '            pattern = join(self.ctx.ndk.llvm_prebuilt_dir, "lib/clang/*/lib/linux", lib_arch)\n'
+               '            clang_lib_dir = glob(pattern)[0]\n'
+               '            libomp = join(clang_lib_dir, "libomp.so")\n'
+               '            shprint(sh.cp, libomp, join("install", "lib"))\n',
+               ''),
+          ]
+          for old, new in replacements:
+              if old not in source:
+                  raise SystemExit("Pinned libthorvg recipe no longer matches expected patch; refusing to continue")
+              source = source.replace(old, new, 1)
+          recipe.write_text(source)
+          print("Patched libthorvg to build without optional OpenMP/libomp")
+          PY
+
+      - name: Build universal debug APK
         shell: bash
         run: |
           set -o pipefail
           buildozer -v android debug 2>&1 | tee android-build.log
 
-      - name: Verify APK output
-        if: success()
+      - name: Verify APK manifest and included ABIs
+        shell: bash
         run: |
-          test -n "$(find bin -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          ls -lh bin/*.apk
+          set -euo pipefail
+          APK="$(find bin -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          AAPT="$(find "$HOME/.buildozer/android/platform/android-sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -q "sdkVersion:'31'"
+          printf '%s\n' "$BADGING" | grep -q "targetSdkVersion:'36'"
+          printf '%s\n' "$BADGING" | grep -q "versionName='9.0.2'"
+          printf '%s\n' "$BADGING" | grep -q "arm64-v8a"
+          printf '%s\n' "$BADGING" | grep -q "armeabi-v7a"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q WellnessAlarmReceiver
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q WellnessBootReceiver
+          echo "PASS: APK minSdk=31, targetSdk=36, version=9.0.2, both ARM ABIs, wellness receivers"
+          ls -lh "$APK"
 
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AstroUltra-Android-debug-APK
+          name: AstroUltra-Android-12-to-17-universal-v9.0.2
           path: bin/*.apk
           if-no-files-found: error
           retention-days: 30

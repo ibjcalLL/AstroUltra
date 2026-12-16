@@ -29,3 +29,8 @@ The administrator dashboard groups customer operations, payments, Destini conten
 - Physical Android-device accessibility, navigation and checkout testing remain required.
 - Swiss Ephemeris licensing must be resolved before proprietary commercial distribution or public service.
 - Forecasts and traditional interpretations must be presented as reflective, not guaranteed outcomes.
+
+
+## Stage 23 — Premium membership
+
+The customer app now has a Premium destination that reads plan names, durations, prices and availability from the billing API, displays active entitlements and can request an idempotent server-side Razorpay order. Amounts are never supplied by the client. Creating an order is explicitly not represented as payment success. The official Razorpay hosted checkout handoff and the customer-side payment callback/verification UI remain a required next integration before customer purchases can complete in-app. The existing backend still verifies payment signatures and captured amount/currency server-side before entitlement activation.

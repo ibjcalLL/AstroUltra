@@ -5,9 +5,11 @@ credentials; this API creates orders and verifies captured payments server-side.
 Recurring auto-renewal, refund initiation and tax invoicing are deliberately not included.
 """
 import hashlib
+import html
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -18,6 +20,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 PROVIDER_API = "https://api.razorpay.com/v1"
@@ -92,12 +95,30 @@ def init_billing_db():
         CREATE INDEX IF NOT EXISTS idx_customer_entitlements_active
         ON customer_entitlements(customer_id, feature, status, expires);
 
+        CREATE TABLE IF NOT EXISTS billing_checkout_sessions (
+            token_hash TEXT PRIMARY KEY,
+            order_id TEXT NOT NULL,
+            expires INTEGER NOT NULL,
+            consumed INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_billing_checkout_order
+        ON billing_checkout_sessions(order_id, expires);
+
         CREATE TABLE IF NOT EXISTS billing_webhook_events (
             event_id TEXT PRIMARY KEY,
             event_type TEXT NOT NULL,
             received INTEGER NOT NULL,
             processed INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS billing_refunds (
+            refund_id TEXT PRIMARY KEY,
+            payment_id TEXT NOT NULL,
+            amount_paise INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            created INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_billing_refunds_payment
+        ON billing_refunds(payment_id, status);
         CREATE TABLE IF NOT EXISTS billing_runtime_settings (
             setting_key TEXT PRIMARY KEY,
             setting_value TEXT NOT NULL,
@@ -272,6 +293,14 @@ def _create_checkout_order(customer_id, plan_id, client_request_id):
 def _checkout_response(row):
     key_id, _ = _provider_credentials()
     plan = PLAN_DEFINITIONS[row["plan_id"]]
+    launch_token = secrets.token_urlsafe(32)
+    expires = int(time.time()) + 900
+    token_hash = hashlib.sha256(launch_token.encode("utf-8")).hexdigest()
+    with _db() as db:
+        db.execute(
+            "INSERT INTO billing_checkout_sessions(token_hash, order_id, expires, consumed) VALUES (?, ?, ?, 0)",
+            (token_hash, row["id"], expires)
+        )
     return {
         "order_reference": row["id"],
         "provider_order_id": row["provider_order_id"],
@@ -280,7 +309,107 @@ def _checkout_response(row):
         "currency": row["currency"],
         "plan_name": plan["name"],
         "description": plan["description"],
+        "checkout_token": launch_token,
+        "checkout_expires_at": expires,
     }
+
+
+class CheckoutSessionVerifyRequest(BaseModel):
+    razorpay_payment_id: str = Field(min_length=10, max_length=100, pattern=r"^pay_[A-Za-z0-9]+$")
+    razorpay_signature: str = Field(min_length=32, max_length=128)
+
+
+def _checkout_session(token):
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", token):
+        raise HTTPException(status_code=404, detail="Checkout session not found.")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with _db() as db:
+        row = db.execute(
+            """SELECT s.expires, s.consumed, o.*
+               FROM billing_checkout_sessions s
+               JOIN billing_orders o ON o.id = s.order_id
+               WHERE s.token_hash = ?""",
+            (token_hash,)
+        ).fetchone()
+    if not row or int(row["expires"]) < int(time.time()):
+        raise HTTPException(status_code=410, detail="Checkout session expired. Create a new order.")
+    return row, token_hash
+
+
+def _checkout_page_html(row, token, nonce):
+    key_id, _ = _provider_credentials()
+    plan = PLAN_DEFINITIONS[row["plan_id"]]
+    callback_path = "/billing/checkout-session/" + token + "/verify"
+    template = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>AstroUltra secure checkout</title>
+<style>body{font:16px system-ui,sans-serif;background:#10142d;color:#fff;margin:0;padding:24px}
+main{max-width:520px;margin:8vh auto;background:#20264b;border-radius:18px;padding:28px}
+h1{color:#f5d77b}button{background:#f5d77b;color:#171b38;border:0;border-radius:12px;padding:14px 20px;font-weight:700;font-size:16px}
+#status{line-height:1.5;color:#d8defb}</style></head><body><main>
+<h1>AstroUltra Premium</h1><p>PLAN_NAME</p>
+<p>Amount: AMOUNT_TEXT CURRENCY_TEXT</p>
+<p id="status">Your payment is processed by Razorpay. AstroUltra never receives or stores your card or UPI PIN.</p>
+<button id="pay">Continue to secure payment</button>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script nonce="NONCE_PLACEHOLDER">
+const options={key:KEY_JSON,order_id:ORDER_JSON,amount:AMOUNT_JSON,currency:CURRENCY_JSON,name:"AstroUltra",description:DESCRIPTION_JSON,
+handler:async function(response){
+ document.getElementById("status").textContent="Verifying payment securely…";
+ document.getElementById("pay").disabled=true;
+ try{
+  const result=await fetch(CALLBACK_JSON,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature})});
+  const data=await result.json();
+  if(!result.ok) throw new Error(data.detail||"Payment verification failed.");
+  document.getElementById("status").textContent="Payment verified. Premium access is active. Return to AstroUltra and refresh your access.";
+  document.getElementById("pay").textContent="Payment verified";
+ }catch(error){document.getElementById("status").textContent=error.message+" If money was deducted, contact support with your order reference.";document.getElementById("pay").disabled=false;}
+},
+modal:{ondismiss:function(){document.getElementById("status").textContent="Checkout closed. No premium access is granted until payment is verified.";}}};
+document.getElementById("pay").addEventListener("click",function(){const checkout=new Razorpay(options);checkout.open();});
+</script></main></body></html>"""
+    replacements = {
+        "PLAN_NAME": html.escape(plan["name"]),
+        "AMOUNT_TEXT": format(int(row["amount_paise"]) / 100, ",.2f"),
+        "CURRENCY_TEXT": html.escape(row["currency"]),
+        "NONCE_PLACEHOLDER": html.escape(nonce),
+        "KEY_JSON": json.dumps(key_id),
+        "ORDER_JSON": json.dumps(row["provider_order_id"]),
+        "AMOUNT_JSON": json.dumps(int(row["amount_paise"])),
+        "CURRENCY_JSON": json.dumps(row["currency"]),
+        "DESCRIPTION_JSON": json.dumps(plan["description"]),
+        "CALLBACK_JSON": json.dumps(callback_path),
+    }
+    for marker, value in replacements.items():
+        template = template.replace(marker, value)
+    return template
+
+def _verify_checkout_session(token, data):
+    row, token_hash = _checkout_session(token)
+    if row["status"] == "paid":
+        return {"status": "paid", "message": "Premium access is already active."}
+    if row["status"] != "pending":
+        raise HTTPException(status_code=409, detail="This checkout order is no longer payable.")
+    if not _payment_signature_valid(
+        row["provider_order_id"], data.razorpay_payment_id, data.razorpay_signature
+    ):
+        raise HTTPException(status_code=400, detail="Payment signature verification failed.")
+    payment = _verify_provider_payment({"id": data.razorpay_payment_id})
+    if not isinstance(payment, dict):
+        raise HTTPException(status_code=409, detail="Payment provider could not confirm this payment.")
+    if (payment.get("order_id") != row["provider_order_id"]
+            or payment.get("status") != "captured"
+            or int(payment.get("amount", -1)) != row["amount_paise"]
+            or str(payment.get("currency", "")).upper() != row["currency"]):
+        raise HTTPException(status_code=409, detail="Payment is not confirmed as captured.")
+    if not _activate_paid_order(
+        row["provider_order_id"], data.razorpay_payment_id,
+        payment["amount"], payment["currency"]
+    ):
+        raise HTTPException(status_code=409, detail="Payment could not be applied to this order.")
+    with _db() as db:
+        db.execute("UPDATE billing_checkout_sessions SET consumed = 1 WHERE token_hash = ?", (token_hash,))
+    return {"status": "paid", "message": "Payment verified. Premium access is now active."}
 
 
 def _payment_signature_valid(provider_order_id, payment_id, signature):
@@ -344,6 +473,50 @@ def _verify_provider_payment(provider_payment):
     payment = _provider_request("GET", "/payments/" + quote(payment_id, safe=""))
     return payment
 
+def _apply_processed_refund(entity, now=None):
+    """Record each processed refund once; revoke access only after full cumulative refund."""
+    now = int(time.time()) if now is None else int(now)
+    refund_id = entity.get("id")
+    payment_id = entity.get("payment_id")
+    amount = int(entity.get("amount", 0))
+    status = entity.get("status", "processed")
+    if (not isinstance(refund_id, str) or not refund_id.startswith("rfnd_")
+            or not isinstance(payment_id, str) or not payment_id.startswith("pay_")
+            or amount <= 0 or status != "processed"):
+        return False
+    with _db() as db:
+        order = db.execute(
+            "SELECT * FROM billing_orders WHERE payment_id = ?", (payment_id,)
+        ).fetchone()
+        if not order:
+            return True
+        db.execute(
+            """INSERT OR IGNORE INTO billing_refunds
+               (refund_id, payment_id, amount_paise, status, created)
+               VALUES (?, ?, ?, 'processed', ?)""",
+            (refund_id, payment_id, amount, now)
+        )
+        refunded = db.execute(
+            """SELECT COALESCE(SUM(amount_paise), 0) AS total
+               FROM billing_refunds WHERE payment_id = ? AND status = 'processed'""",
+            (payment_id,)
+        ).fetchone()["total"]
+        if int(refunded) >= int(order["amount_paise"]):
+            db.execute(
+                "UPDATE billing_orders SET status = 'refunded', updated = ? WHERE id = ?",
+                (now, order["id"])
+            )
+            db.execute(
+                "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
+                (order["id"],)
+            )
+        else:
+            db.execute(
+                "UPDATE billing_orders SET status = 'partially_refunded', updated = ? WHERE id = ?",
+                (now, order["id"])
+            )
+    return True
+
 
 class CheckoutRequest(BaseModel):
     plan_id: str = Field(min_length=1, max_length=64)
@@ -371,6 +544,28 @@ def create_billing_router(validate_customer_session):
         if data.plan_id not in PLAN_DEFINITIONS:
             raise HTTPException(status_code=404, detail="Unknown plan.")
         return _create_checkout_order(customer_id, data.plan_id, data.request_id)
+
+    @router.get("/checkout-session/{token}", response_class=HTMLResponse)
+    def checkout_session_page(token: str):
+        row, _ = _checkout_session(token)
+        if row["status"] == "paid":
+            return HTMLResponse("<h2>Payment already confirmed</h2><p>Return to AstroUltra and refresh premium access.</p>")
+        if row["status"] != "pending":
+            raise HTTPException(status_code=409, detail="This checkout order is no longer payable.")
+        nonce = secrets.token_urlsafe(18)
+        return HTMLResponse(
+            _checkout_page_html(row, token, nonce),
+            headers={
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'nonce-" + nonce + "' https://checkout.razorpay.com; style-src 'unsafe-inline'; connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+            },
+        )
+
+    @router.post("/checkout-session/{token}/verify")
+    def verify_checkout_session(token: str, data: CheckoutSessionVerifyRequest):
+        return _verify_checkout_session(token, data)
 
     @router.post("/verify")
     def verify_payment(data: VerifyPaymentRequest, authorization: str = Header(default="")):
@@ -464,25 +659,7 @@ def create_billing_router(validate_customer_session):
                 )
             elif event_type == "refund.processed":
                 entity = payload["payload"]["refund"]["entity"]
-                with _db() as db:
-                    order = db.execute(
-                        "SELECT * FROM billing_orders WHERE payment_id = ?",
-                        (entity["payment_id"],)
-                    ).fetchone()
-                    if order and int(entity.get("amount", 0)) >= order["amount_paise"]:
-                        db.execute(
-                            "UPDATE billing_orders SET status = 'refunded', updated = ? WHERE id = ?",
-                            (now, order["id"])
-                        )
-                        db.execute(
-                            "UPDATE customer_entitlements SET status = 'revoked' WHERE source_order_id = ?",
-                            (order["id"],)
-                        )
-                    elif order:
-                        db.execute(
-                            "UPDATE billing_orders SET status = 'partially_refunded', updated = ? WHERE id = ?",
-                            (now, order["id"])
-                        )
+                processed = _apply_processed_refund(entity, now=now)
         except (KeyError, TypeError, ValueError):
             processed = False
         with _db() as db:

@@ -4,8 +4,20 @@ from customer_api import CustomerAPI
 
 
 class AdminAPI(CustomerAPI):
-    def login(self, password):
-        return self.request("/admin/auth/login", {"password": password})
+    def login(self, password=None):
+        payload = {}
+        if password and password.strip():
+            payload["password"] = password
+        return self.request("/admin/auth/login", payload)
+
+    def request_recovery_otp(self):
+        return self.request("/admin/auth/recovery/request", {})
+
+    def verify_recovery_email(self, challenge_id, code):
+        return self.request("/admin/auth/recovery/verify", {
+            "challenge_id": challenge_id,
+            "code": code.strip()
+        })
 
     def verify_email(self, challenge_id, code):
         return self.request("/admin/auth/verify-email", {

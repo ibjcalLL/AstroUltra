@@ -1,6 +1,6 @@
 
 """
-AstroTrinity Ultra — V8.0.0
+AstroTrinity Ultra — V9.0.0
 Single Python source:
   Desktop (macOS/Linux/Windows): python3 astrotrinity.py
   Android package: use this file as Buildozer's main.py entry point
@@ -41,7 +41,7 @@ from datetime import datetime
 from destini_designer import DestiniDesigner, LANGUAGES, LANGUAGE_NAMES
 
 APP_NAME = "AstroTrinity Ultra"
-APP_VERSION = "8.0.0"
+APP_VERSION = "9.0.2"
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
@@ -56,6 +56,16 @@ DATA_DIR = Path(os.getenv(
 )).expanduser()
 
 DB_PATH = os.getenv("ASTRO_DB_PATH", str(DATA_DIR / "auth.db"))
+
+def configure_app_data_directory(path):
+    """Use Android's app-private writable directory for local databases."""
+    global DATA_DIR, DB_PATH
+    directory = Path(path).expanduser()
+    directory.mkdir(parents=True, exist_ok=True)
+    DATA_DIR = directory
+    DB_PATH = str(directory / "auth.db")
+    return directory
+
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("astrotrinity")
@@ -171,18 +181,33 @@ def admin_email():
     return value
 
 
+def admin_recovery_email():
+    value = required_env("ASTRO_ADMIN_RECOVERY_EMAIL")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+        raise RuntimeError("Invalid ASTRO_ADMIN_RECOVERY_EMAIL setting.")
+    if value.casefold() == admin_email().casefold():
+        raise RuntimeError("Admin recovery email must be different from the primary email.")
+    return value
+
+
 # =========================================================
 # EMAIL OTP DELIVERY
 # =========================================================
 
-def send_email_otp(code):
+def send_email_otp(code, recovery=False):
+    recipient = admin_recovery_email() if recovery else admin_email()
     message = EmailMessage()
-    message["Subject"] = "AstroTrinity Ultra Admin verification"
+    message["Subject"] = (
+        "AstroTrinity Ultra Admin recovery verification"
+        if recovery else "AstroTrinity Ultra Admin verification"
+    )
     message["From"] = required_env("ASTRO_SMTP_FROM")
-    message["To"] = admin_email()
+    message["To"] = recipient
 
     message.set_content(
-        "Your AstroTrinity Ultra Admin email verification code is: "
+        "Your AstroTrinity Ultra Admin "
+        + ("recovery " if recovery else "")
+        + "verification code is: "
         + code
         + "\n\nThis code expires in five minutes."
         + "\nDo not share this code with anyone."
@@ -217,9 +242,9 @@ def otp_digest(challenge_id, stage, code):
 
 
 def create_otp(stage="email"):
-    # Admin authentication intentionally supports email OTP only.
-    if stage != "email":
-        raise ValueError("Only email OTP is enabled for Admin authentication.")
+    # Separate stages prevent primary and recovery codes from being interchanged.
+    if stage not in ("email", "recovery"):
+        raise ValueError("Unsupported Admin OTP stage.")
 
     now = int(time.time())
     challenge_id = secrets.token_urlsafe(32)
@@ -265,7 +290,7 @@ def create_otp(stage="email"):
         )
 
     try:
-        send_email_otp(code)
+        send_email_otp(code, recovery=(stage == "recovery"))
     except Exception:
         with get_db() as db:
             db.execute(
@@ -496,7 +521,7 @@ def run_server():
     app.include_router(create_customer_router())
     app.include_router(create_customer_profile_router(_validate_customer_session))
 
-    from billing import create_billing_router
+    from billing import create_billing_router, require_customer_entitlement
     from billing_admin import create_billing_admin_router
     app.include_router(create_billing_router(_validate_customer_session))
     app.include_router(create_billing_admin_router(validate_admin_session))
@@ -505,13 +530,13 @@ def run_server():
         create_destini_customer_router,
         create_destini_admin_router,
     )
-    app.include_router(create_destini_customer_router(_validate_customer_session))
+    app.include_router(create_destini_customer_router(_validate_customer_session, require_customer_entitlement))
     app.include_router(create_destini_admin_router(validate_admin_session))
     from wellness import create_wellness_router, create_wellness_admin_router
     app.include_router(create_wellness_router(_validate_customer_session))
     app.include_router(create_wellness_admin_router(validate_admin_session))
     from comparative_api import create_comparative_router
-    app.include_router(create_comparative_router(_validate_customer_session))
+    app.include_router(create_comparative_router(_validate_customer_session, require_customer_entitlement))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
@@ -523,8 +548,8 @@ def run_server():
     app.include_router(create_customer_audit_router(_validate_admin_for_customer_tools))
 
     class LoginRequest(BaseModel):
-        # The administrator identity is fixed in server configuration and is never sent by the app.
-        password: str = Field(min_length=12, max_length=256)
+        # Password is optional; primary email OTP is always compulsory.
+        password: str = Field(default="", max_length=256)
 
     class OTPRequest(BaseModel):
         challenge_id: str = Field(min_length=20, max_length=200)
@@ -550,22 +575,24 @@ def run_server():
                 detail="Login temporarily locked."
             )
 
-        try:
-            password_ok = verify_admin_password(data.password)
-        except RuntimeError:
-            logger.exception("Admin password verifier is not configured")
-            raise HTTPException(
-                status_code=503,
-                detail="Admin authentication is not configured."
-            )
-
-        if not password_ok:
-            record_login_failure(key)
-            audit("admin_login_failed", "invalid_password")
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid login credentials."
-            )
+        # Email OTP is the required factor. A password is checked only when
+        # the administrator chooses to provide the optional extra password.
+        if data.password and data.password.strip():
+            try:
+                password_ok = verify_admin_password(data.password)
+            except RuntimeError:
+                logger.exception("Optional admin password verifier is not configured")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Optional password verification is not configured."
+                )
+            if not password_ok:
+                record_login_failure(key)
+                audit("admin_login_failed", "invalid_optional_password")
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid optional password."
+                )
 
         try:
             challenge_id = create_otp("email")
@@ -579,7 +606,7 @@ def run_server():
                 detail="Email OTP delivery failed."
             )
 
-        audit("admin_password_accepted_email_otp_sent")
+        audit("admin_email_otp_sent")
 
         return {
             "status": "email_otp_sent",
@@ -607,6 +634,50 @@ def run_server():
         token = create_admin_session()
         audit("admin_login_success")
 
+        return {
+            "status": "authenticated",
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_in": SESSION_MAX_SECONDS,
+            "idle_timeout_seconds": SESSION_IDLE_SECONDS
+        }
+
+    @app.post("/admin/auth/recovery/request")
+    def request_admin_recovery():
+        expected_id = admin_login_id()
+        key = login_key(expected_id)
+        if is_login_locked(key):
+            audit("admin_recovery_locked")
+            raise HTTPException(status_code=429, detail="Admin recovery temporarily locked.")
+        try:
+            challenge_id = create_otp("recovery")
+        except ValueError as exc:
+            raise HTTPException(status_code=429, detail=str(exc))
+        except Exception:
+            logger.exception("Admin recovery OTP delivery failed")
+            audit("admin_recovery_otp_delivery_failed")
+            raise HTTPException(
+                status_code=503,
+                detail="Recovery email delivery is unavailable. Check the server email configuration."
+            )
+        audit("admin_recovery_otp_sent")
+        return {
+            "status": "recovery_otp_sent",
+            "message": "A recovery verification code was sent to the configured recovery mailbox.",
+            "challenge_id": challenge_id,
+            "expires_in": OTP_EXPIRY_SECONDS
+        }
+
+    @app.post("/admin/auth/recovery/verify")
+    def verify_admin_recovery(data: OTPRequest):
+        if not re.fullmatch(r"[0-9]{6}", data.code):
+            raise HTTPException(status_code=422, detail="OTP must contain exactly six digits.")
+        if not verify_otp(data.challenge_id, "recovery", data.code):
+            audit("admin_recovery_otp_failed")
+            raise HTTPException(status_code=401, detail="Invalid or expired recovery OTP.")
+        clear_login_failures(login_key(admin_login_id()))
+        token = create_admin_session()
+        audit("admin_recovery_login_success")
         return {
             "status": "authenticated",
             "access_token": token,
@@ -751,9 +822,16 @@ def run_android():
             self.title = APP_NAME
             self.api = None
             self.admin_api = None
+            self.network_online = False
+            self.network_checked = False
+            self.current_page = "home"
             self.admin_challenge_id = ""
             self.challenge_id = ""
             self.customer_email = ""
+            if kivy_platform == "android":
+                # Path.home() is not a reliable writable app-data location on Android.
+                # Kivy provides the per-install sandbox directory via user_data_dir.
+                configure_app_data_directory(self.user_data_dir)
             self.destini = DestiniDesigner(DATA_DIR / "destini_designer.db")
             self.destini_language = "en"
             self.destini_conversation_id = ""
@@ -827,7 +905,7 @@ def run_android():
             nav = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
             for caption, target in (
                 ("⌂ Home", "home"), ("✧ Explore", "discover"),
-                ("◉ My Space", "dashboard"),
+                ("◉ My Space", "dashboard"), ("✦ Premium", "premium"),
                 ("☾ Destini", "destini"), ("◎ Profile", "profile")
             ):
                 nav.add_widget(self._button(
@@ -850,7 +928,14 @@ def run_android():
             self.root_box.add_widget(remedy_footer)
             self._wellness_check_inflight = False
             self.show_page("home")
+            Clock.schedule_once(lambda _dt: self._refresh_network_state(), 0.25)
+            Clock.schedule_interval(lambda _dt: self._refresh_network_state(), 8)
             return self.root_box
+
+        def on_resume(self):
+            """Re-check connectivity whenever Android brings AstroUltra back."""
+            Clock.schedule_once(lambda _dt: self._refresh_network_state(), 0)
+            return True
 
         def _sync_header(self, widget, _value):
             self.header_rect.pos = widget.pos
@@ -942,6 +1027,65 @@ def run_android():
         def _set_status(self, message):
             self.status.text = message
 
+        def _refresh_network_state(self, *_args):
+            """Use Android validated-network state, not just Wi-Fi/mobile toggles."""
+            try:
+                from connectivity import is_internet_available
+                online = bool(is_internet_available())
+            except Exception:
+                logger.exception("Connectivity check failed closed.")
+                online = False
+            was_checked = self.network_checked
+            was_online = self.network_online
+            self.network_checked = True
+            self.network_online = online
+            if online:
+                self._set_status("ONLINE · Internet connection verified.")
+                if was_checked and not was_online and self.current_page == "offline_search":
+                    self.show_page("home")
+            else:
+                self._set_status("OFFLINE · Internet required. Limited offline search is available.")
+                if self.current_page != "offline_search":
+                    self.show_page("offline_search")
+
+        def _offline_search_page(self):
+            from folk_myths import search_stories
+            self._add_title("Offline search", "Limited offline mode · only information bundled with this app is searchable.")
+            self.page.add_widget(self._label(
+                "Connect to the internet to use accounts, cloud astrology, KP services, Destini AI, premium access and synchronization. Offline search uses the local folklore library only.",
+                dp(92), "12sp"
+            ))
+            self.offline_search_input = self._input("Search local stories, regions or traditions")
+            self.page.add_widget(self.offline_search_input)
+            self.page.add_widget(self._button("Search offline library", self._run_offline_search))
+            self.offline_search_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(8)
+            )
+            self.offline_search_results.bind(
+                minimum_height=self.offline_search_results.setter("height")
+            )
+            self.page.add_widget(self.offline_search_results)
+            self.page.add_widget(self._button("Retry internet connection", self._refresh_network_state, False))
+            self._run_offline_search()
+
+        def _run_offline_search(self, *_args):
+            from folk_myths import search_stories
+            if not hasattr(self, "offline_search_results"):
+                return
+            query = self.offline_search_input.text if hasattr(self, "offline_search_input") else ""
+            rows = search_stories(query)
+            self.offline_search_results.clear_widgets()
+            if not rows:
+                self.offline_search_results.add_widget(self._label(
+                    "No local results found. Try a different keyword.", dp(48), "12sp"
+                ))
+                return
+            for item in rows:
+                self.offline_search_results.add_widget(self._label(
+                    "[b]" + item["title"] + "[/b] · " + item["region"] + "\n" + item["description"],
+                    dp(100), "12sp", self.NAVY, True
+                ))
+
         def _run_async(self, operation, success):
             self._set_status("Please wait…")
             def work():
@@ -962,6 +1106,11 @@ def run_android():
             return self.api
 
         def show_page(self, name):
+            # Full application areas are online-first. Only the bundled local search
+            # remains available when Android reports no validated internet route.
+            if self.network_checked and not self.network_online and name != "offline_search":
+                name = "offline_search"
+            self.current_page = name
             self.page.clear_widgets()
             if name == "home":
                 self._add_title("AstroUltra", "A richer universe of traditional wisdom and personal discovery.")
@@ -1007,6 +1156,8 @@ def run_android():
                 self._dashboard_page()
             elif name == "discover":
                 self._discovery_page()
+            elif name == "premium":
+                self._premium_page()
             elif name == "profile":
                 self._profile_page()
             elif name == "folk_explorer":
@@ -1043,6 +1194,8 @@ def run_android():
                 self._remedy_page("mantra")
             elif name == "admin_bot_training":
                 self._admin_bot_training_page()
+            elif name == "offline_search":
+                self._offline_search_page()
             elif name == "guest":
                 self._guest_page()
 
@@ -1287,6 +1440,7 @@ def run_android():
             )
             self.page.add_widget(self._button("My profile & account", lambda *_: self.show_page("profile"), False))
             self.page.add_widget(self._button("Discover every feature", lambda *_: self.show_page("discover")))
+            self.page.add_widget(self._button("View Premium plans", lambda *_: self.show_page("premium"), False))
             self.page.add_widget(self._button("Delete my account", lambda *_: self.show_page("delete"), False))
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
 
@@ -1315,6 +1469,10 @@ def run_android():
             self._feature_tile(
                 "Yoga & Meditation", "Build routines and request a consultation.",
                 "wellness_dashboard", False
+            )
+            self._feature_tile(
+                "Premium Membership", "Compare server-configured plans and view your active access.",
+                "premium"
             )
             self.page.add_widget(self._button("Back to my dashboard", lambda *_: self.show_page("dashboard"), False))
 
@@ -1861,6 +2019,181 @@ def run_android():
                 self._set_status("Your account has been deleted.")
             self._run_async(lambda: self.api.delete_account(password), complete)
 
+        def _premium_page(self):
+            self._add_title("AstroUltra Premium", "Choose transparent, time-limited access to enhanced experiences.")
+            hero = self._panel((0.08, 0.09, 0.23, 1), 15)
+            hero.add_widget(self._label("[b]✦ YOUR NEXT CHAPTER[/b]", dp(30), "14sp", self.GOLD, True))
+            hero.add_widget(self._label(
+                "Premium plans unlock eligible features for the plan period. "
+                "All prices and availability are loaded from the secure server.",
+                dp(58), "12sp", (0.92, 0.93, 1, 1)
+            ))
+            self.page.add_widget(hero)
+            self.premium_status = self._label("Checking plan availability…", dp(54), "12sp")
+            self.page.add_widget(self.premium_status)
+            self.premium_plan_area = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(12)
+            )
+            self.premium_plan_area.bind(
+                minimum_height=self.premium_plan_area.setter("height")
+            )
+            self.page.add_widget(self.premium_plan_area)
+            self.page.add_widget(self._button(
+                "Refresh my premium access", self._refresh_premium, False
+            ))
+            self.page.add_widget(self._button(
+                "Back to My Space", lambda *_: self.show_page("dashboard"), False
+            ))
+            if not self.api or not self.api.token:
+                self.premium_status.text = "Sign in to view account-specific access and create a secure payment order."
+                self.page.add_widget(self._button(
+                    "Sign in to continue", lambda *_: self.show_page("login")
+                ))
+                return
+            self._run_async(self.api.billing_plans, self._premium_plans_loaded)
+            self._run_async(self.api.entitlements, self._premium_entitlements_loaded)
+
+        def _premium_plans_loaded(self, result, error):
+            if error:
+                self.premium_status.text = "Plans could not be loaded: " + str(error)
+                return
+            plans = result.get("plans", [])
+            self.premium_plan_area.clear_widgets()
+            if not plans:
+                self.premium_plan_area.add_widget(self._label(
+                    "No plans are currently configured. Please check again later.",
+                    dp(56), "12sp"
+                ))
+                return
+            for plan in plans:
+                card = self._panel((0.97, 0.96, 1, 1), 13)
+                card.add_widget(self._label(
+                    "[b]" + str(plan.get("name", "Premium plan")) + "[/b]",
+                    dp(32), "16sp", self.PURPLE, True
+                ))
+                amount = plan.get("amount_paise")
+                if amount is None:
+                    price_text = "Price not configured"
+                else:
+                    price_text = "₹{:,.2f} INR".format(int(amount) / 100)
+                card.add_widget(self._label(
+                    "[b]" + price_text + "[/b] · " +
+                    str(plan.get("duration_days", 0)) + " days",
+                    dp(34), "15sp", self.NAVY, True
+                ))
+                card.add_widget(self._label(
+                    str(plan.get("description", "")),
+                    dp(42), "12sp"
+                ))
+                available = bool(plan.get("available"))
+                if available:
+                    card.add_widget(self._button(
+                        "Create secure payment order",
+                        lambda _btn, plan_id=plan.get("id"): self._start_premium_checkout(plan_id)
+                    ))
+                else:
+                    card.add_widget(self._label(
+                        "Currently unavailable · pricing or payment activation needs configuration.",
+                        dp(42), "11sp"
+                    ))
+                self.premium_plan_area.add_widget(card)
+
+        def _premium_entitlements_loaded(self, result, error):
+            if error:
+                self.premium_status.text = "Access status unavailable: " + str(error)
+                return
+            entitlements = result.get("entitlements", [])
+            if not entitlements:
+                self.premium_status.text = "Free access · no active premium entitlements."
+                return
+            from datetime import datetime, timezone
+            lines = ["Active premium access:"]
+            for item in entitlements:
+                expires = item.get("expires_at")
+                expiry_text = (
+                    datetime.fromtimestamp(int(expires), timezone.utc).strftime("%d %b %Y %H:%M UTC")
+                    if expires else "expiry unavailable"
+                )
+                lines.append("• " + str(item.get("feature", "premium")) + " · expires " + expiry_text)
+            self.premium_status.text = "\n".join(lines)
+
+        def _start_premium_checkout(self, plan_id):
+            if not self.api or not self.api.token:
+                self.show_page("login")
+                return
+            import secrets
+            request_id = secrets.token_urlsafe(24)
+            self._run_async(
+                lambda: self.api.create_checkout(plan_id, request_id),
+                self._premium_order_created
+            )
+
+        def _premium_order_created(self, result, error):
+            if error:
+                self._set_status("Payment order was not created: " + str(error))
+                return
+            self.premium_plan_area.clear_widgets()
+            card = self._panel((0.08, 0.09, 0.23, 1), 15)
+            card.add_widget(self._label("[b]SECURE ORDER CREATED[/b]", dp(30), "14sp", self.GOLD, True))
+            card.add_widget(self._label(
+                str(result.get("plan_name", "Premium plan")) + "\n" +
+                "Amount: ₹{:,.2f} {}".format(
+                    int(result.get("amount_paise", 0)) / 100,
+                    str(result.get("currency", "INR"))
+                ) + "\nOrder reference: " + str(result.get("order_reference", "")),
+                dp(88), "12sp", (1, 1, 1, 1)
+            ))
+            card.add_widget(self._label(
+                "Continue in the official Razorpay checkout. AstroUltra never asks for your card number, UPI PIN or banking OTP. Premium access is activated only after server-side payment verification.",
+                dp(100), "11sp", (0.92, 0.93, 1, 1)
+            ))
+            token = result.get("checkout_token")
+            if not token:
+                self._set_status("Secure checkout session was not returned. No payment has been collected.")
+                return
+            self.pending_checkout_url = self.api.base_url + "/billing/checkout-session/" + str(token)
+            card.add_widget(self._button(
+                "Open secure Razorpay checkout", self._open_premium_checkout
+            ))
+            card.add_widget(self._button(
+                "I have completed payment — refresh access", self._refresh_premium, False
+            ))
+            self.premium_plan_area.add_widget(card)
+            self._set_status("Secure checkout session created. Complete payment in Razorpay, then return here and refresh access.")
+        
+        def _open_premium_checkout(self, *_):
+            url = getattr(self, "pending_checkout_url", "")
+            if not url:
+                self._set_status("No active checkout session. Create a new order first.")
+                return
+            try:
+                from jnius import autoclass
+                PythonActivity = autoclass("org.kivy.android.PythonActivity")
+                Intent = autoclass("android.content.Intent")
+                Uri = autoclass("android.net.Uri")
+                intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                PythonActivity.mActivity.startActivity(intent)
+                self._set_status("Checkout opened in your browser. Complete payment there, then return to AstroUltra.")
+                return
+            except Exception:
+                pass
+            try:
+                import webbrowser
+                opened = webbrowser.open(url)
+                self._set_status(
+                    "Checkout opened in your browser. Complete payment there, then return to AstroUltra."
+                    if opened else "Could not open the browser automatically. Please retry on a device with a browser installed."
+                )
+            except Exception:
+                self._set_status("Could not open the browser. Please retry or use another supported device.")
+
+        def _refresh_premium(self, *_):
+            if not self.api or not self.api.token:
+                self.show_page("login")
+                return
+            self._run_async(self.api.billing_plans, self._premium_plans_loaded)
+            self._run_async(self.api.entitlements, self._premium_entitlements_loaded)
+
         def _profile_page(self):
             self._add_title("My profile", "Manage your basic account preferences.")
             self.display_name = self._input("Display name")
@@ -1908,47 +2241,70 @@ def run_android():
                 complete({}, None)
 
         def _admin_page(self):
-            self._add_title("Administrator access", "Private administrator sign-in. Your admin identity is fixed on the server and is not displayed here.")
-            self.admin_api_base = self._input("Secure API address (https://api.example.com)")
-            from os import getenv
-            self.admin_api_base.text = getenv("ASTRO_API_BASE_URL", "")
-            self.admin_password = self._input("Administrator password", password=True)
-            self.page.add_widget(self.admin_api_base)
-            self.page.add_widget(self.admin_password)
-            self.page.add_widget(self._button("Continue and send OTP", self._admin_request_otp))
-            self.page.add_widget(self._label(
-                "A one-time verification code is required for every administrator sign-in.",
-                dp(56), "12sp"
+            self._add_title(
+                "Admin Login",
+                "Tap Admin Login. A one-time verification code will be sent to your registered Admin email."
+            )
+            self.page.add_widget(self._button("Admin Login", self._admin_request_otp))
+            self.page.add_widget(self._button(
+                "Back to home", lambda *_: self.show_page("home"), False
             ))
-            self.page.add_widget(self._button("Back to home", lambda *_: self.show_page("home"), False))
 
         def _admin_request_otp(self, *_):
+            from os import getenv
+            api_base = getenv("ASTRO_API_BASE_URL", "").strip()
+            if not api_base:
+                self._set_status("Admin sign-in is not available yet: secure server address is not configured.")
+                return
+            try:
+                from admin_api import AdminAPI
+                api = AdminAPI(api_base)
+            except Exception as exc:
+                self._set_status(str(exc))
+                return
+
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.admin_api = api
+                self.admin_auth_mode = "email"
+                self.admin_challenge_id = result.get("challenge_id", "")
+                self.show_page("admin_otp")
+                self._set_status("OTP sent to your registered Admin email. Enter the six-digit code.")
+            self._run_async(api.login, complete)
+
+        def _admin_request_recovery(self, *_):
             try:
                 from admin_api import AdminAPI
                 api = AdminAPI(self.admin_api_base.text.strip())
             except Exception as exc:
                 self._set_status(str(exc))
                 return
-            password = self.admin_password.text
-            if not password:
-                self._set_status("Enter the administrator password.")
-                return
             def complete(result, error):
                 if error:
                     self._set_status(str(error))
                     return
                 self.admin_api = api
+                self.admin_auth_mode = "recovery"
                 self.admin_challenge_id = result.get("challenge_id", "")
                 self.show_page("admin_otp")
-                self._set_status("Verification code sent. Enter it to open the Admin Dashboard.")
-            self._run_async(lambda: api.login(password), complete)
+                self._set_status("Recovery OTP sent to the configured recovery mailbox.")
+            self._run_async(api.request_recovery_otp, complete)
 
         def _admin_otp_page(self):
-            self._add_title("Admin verification", "Enter the six-digit, time-limited code sent to the administrator email.")
-            self.admin_otp_input = self._input("6-digit Admin OTP")
+            self._add_title(
+                "Enter Admin OTP",
+                "Enter the six-digit code sent to your registered Admin email."
+            )
+            self.admin_otp_input = self._input("Enter 6-digit OTP")
             self.page.add_widget(self.admin_otp_input)
-            self.page.add_widget(self._button("Verify OTP and open dashboard", self._admin_verify_otp))
-            self.page.add_widget(self._button("Back to Admin sign-in", lambda *_: self.show_page("admin"), False))
+            self.page.add_widget(self._button(
+                "Verify OTP and Log In", self._admin_verify_otp
+            ))
+            self.page.add_widget(self._button(
+                "Back", lambda *_: self.show_page("admin"), False
+            ))
 
         def _admin_verify_otp(self, *_):
             code = self.admin_otp_input.text.strip()
@@ -1965,7 +2321,10 @@ def run_android():
                 self.admin_api.token = result.get("access_token")
                 self.show_page("admin_dashboard")
                 self._set_status("Administrator access verified.")
-            self._run_async(lambda: self.admin_api.verify_email(self.admin_challenge_id, code), complete)
+            self._run_async(
+                lambda: self.admin_api.verify_email(self.admin_challenge_id, code),
+                complete
+            )
 
         def _admin_dashboard_page(self):
             self._add_title("Command centre", "Private operations workspace · protected administrator session.")

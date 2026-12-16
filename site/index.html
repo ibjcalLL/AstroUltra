@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100d2b">
+  <meta name="description" content="AstroUltra — an all-in-one astrology, KP astrology, numerology and palmistry project.">
+  <title>AstroUltra — Explore the cosmic picture</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b0920;--panel:#171332;--panel2:#211b45;--gold:#f3c969;--lav:#c9b8ff;--muted:#b7b2cf;--line:#3b345f}
+    *{box-sizing:border-box}body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 75% -10%,#44306d 0,transparent 42%),radial-gradient(ellipse at 0% 40%,#201c50 0,transparent 35%),var(--bg);color:#f7f4ff;line-height:1.6}
+    a{color:inherit}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}.nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff18}.brand{font-weight:850;letter-spacing:.12em}.brand span{color:var(--gold)}.navlinks{display:flex;gap:24px;color:var(--muted);font-size:.92rem}.navlinks a{text-decoration:none}.status{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:.8rem}.dot{width:8px;height:8px;border-radius:50%;background:#54d69b;box-shadow:0 0 12px #54d69b}
+    .hero{padding:88px 0 64px;display:grid;grid-template-columns:1.2fr .8fr;gap:50px;align-items:center}.eyebrow{color:var(--gold);text-transform:uppercase;letter-spacing:.2em;font-size:.76rem;font-weight:750}.hero h1{font-size:clamp(2.7rem,6vw,5.2rem);line-height:1.04;letter-spacing:-.055em;margin:18px 0}.hero h1 em{font-style:normal;color:var(--lav)}.lead{color:var(--muted);font-size:1.1rem;max-width:620px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}.btn{display:inline-block;text-decoration:none;border-radius:14px;padding:12px 18px;font-weight:750;background:linear-gradient(120deg,#f4d27c,#c99c45);color:#1b1531}.btn.secondary{background:#ffffff0b;color:#f7f4ff;border:1px solid var(--line)}.orb{min-height:340px;display:grid;place-items:center;position:relative}.orb:before,.orb:after{content:"";position:absolute;border:1px solid #d9c4ff55;border-radius:50%;width:280px;height:280px;transform:rotate(-28deg) scaleY(.48)}.orb:after{width:340px;height:340px;transform:rotate(48deg) scaleY(.48);border-color:#f3c96966}.sun{width:180px;height:180px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff1c4,#e7b85b 34%,#8e5cbd 68%,#31245d);box-shadow:0 0 80px #b38bff77,0 0 150px #9c67c655;display:grid;place-items:center;font-size:4rem}
+    section{padding:48px 0}.section-head{max-width:680px;margin-bottom:24px}.section-head h2{font-size:clamp(1.8rem,4vw,2.7rem);line-height:1.15;margin:8px 0}.section-head p,.card p{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{background:linear-gradient(160deg,#211b45dd,#14112ddd);border:1px solid var(--line);border-radius:20px;padding:22px;min-height:190px}.ico{font-size:1.8rem}.card h3{margin:12px 0 6px}.card p{font-size:.93rem;margin:0}.notice{background:#f3c96912;border:1px solid #f3c96955;border-radius:18px;padding:20px 22px;color:#e9e1ff}.notice strong{color:var(--gold)}.foot{border-top:1px solid #ffffff18;padding:28px 0 42px;color:var(--muted);font-size:.88rem;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}.foot a{color:var(--lav)}
+    @media(max-width:800px){.hero{grid-template-columns:1fr;padding:64px 0 30px;gap:8px}.orb{min-height:260px}.grid{grid-template-columns:repeat(2,1fr)}.navlinks{gap:12px}.navlinks a:nth-child(2){display:none}}
+    @media(max-width:480px){.wrap{width:min(100% - 28px,1120px)}.grid{grid-template-columns:1fr}.nav{height:66px}.status{font-size:.72rem}.hero h1{font-size:2.8rem}}
+  </style>
+</head>
+<body>
+<header class="wrap nav">
+  <a class="brand" href="#" aria-label="AstroUltra home">ASTRO<span>ULTRA</span></a>
+  <nav class="navlinks" aria-label="Main navigation"><a href="#methods">Methods</a><a href="#about">About</a><a href="https://github.com/ibjcalLL/AstroUltra">GitHub</a></nav>
+  <div class="status" aria-live="polite"><span class="dot" id="netdot"></span><span id="netlabel">Checking connection…</span></div>
+</header>
+<main>
+  <div class="wrap hero">
+    <div>
+      <div class="eyebrow">A unified exploration workspace</div>
+      <h1>Explore the <em>cosmic picture.</em></h1>
+      <p class="lead">Astrology, KP astrology, numerology and palmistry — brought together in one evolving project, with a focus on clear comparisons and a welcoming experience.</p>
+      <div class="actions"><a class="btn" href="#methods">Explore the methods</a><a class="btn secondary" href="https://github.com/ibjcalLL/AstroUltra">View project on GitHub ↗</a></div>
+    </div>
+    <div class="orb" aria-hidden="true"><div class="sun">✧</div></div>
+  </div>
+  <section class="wrap" id="methods">
+    <div class="section-head"><div class="eyebrow">Four knowledge areas</div><h2>Different traditions. One place to explore.</h2><p>Each discipline uses its own framework. Comparative views are intended to make differences visible rather than present every method as identical.</p></div>
+    <div class="grid">
+      <article class="card"><div class="ico">☉</div><h3>Astrology</h3><p>Explore traditional and modern chart approaches and their distinct interpretive systems.</p></article>
+      <article class="card"><div class="ico">⌖</div><h3>KP Astrology</h3><p>Study star-lord, sub-lord and house-significator based analysis.</p></article>
+      <article class="card"><div class="ico">✧</div><h3>Numerology</h3><p>Compare name, birth-date and number-pattern traditions.</p></article>
+      <article class="card"><div class="ico">☾</div><h3>Palmistry</h3><p>Organize manual observations of hand shape, mounts, fingers and lines.</p></article>
+    </div>
+  </section>
+  <section class="wrap" id="about">
+    <div class="section-head"><div class="eyebrow">Project status</div><h2>Built carefully, released transparently.</h2></div>
+    <div class="notice"><strong>Website preview:</strong> This GitHub Pages site is a static public information page. It does not provide account login, cloud calculations, Destini AI, live predictions, payment processing or database services. Those backend features are not hosted by GitHub Pages. Do not enter passwords, birth details or payment information on this page.</div>
+  </section>
+</main>
+<footer class="wrap foot"><span>© <span id="year"></span> AstroUltra. For exploration and educational use.</span><span><a href="https://github.com/ibjcalLL/AstroUltra">Source repository</a> · GitHub Pages static hosting</span></footer>
+<script>
+  const updateNetwork=()=>{const online=navigator.onLine;document.getElementById('netlabel').textContent=online?'Browser online':'Offline';document.getElementById('netdot').style.background=online?'#54d69b':'#ff8b8b';document.getElementById('netdot').style.boxShadow=online?'0 0 12px #54d69b':'0 0 12px #ff8b8b'};
+  addEventListener('online',updateNetwork);addEventListener('offline',updateNetwork);updateNetwork();document.getElementById('year').textContent=new Date().getFullYear();
+</script>
+</body>
+</html>

@@ -46,7 +46,7 @@ For a deployed customer app, set `ASTRO_API_BASE_URL` to the public HTTPS API or
 
 ## Android build
 
-The Android entry point is `main.py`; Buildozer settings are in `buildozer.spec`. GitHub Actions workflow `.github/workflows/build-auto.yml` builds a debug APK for pull requests affecting Android/app build files, on the release branch, or by manual dispatch. A successful workflow uploads the APK as an artifact. A workflow definition is not proof that an APK has built; check the actual run and test the artifact on physical devices.
+The Android entry point is `main.py`; Buildozer settings are in `buildozer.spec`. AstroUltra v9.0.0 uses Kivy’s app-private `user_data_dir` for Android databases instead of relying on `Path.home()`. GitHub Actions workflow `.github/workflows/build-auto.yml` builds a debug APK for pull requests affecting Android/app build files, on configured release branches, or by manual dispatch. A successful workflow uploads the APK as an artifact. A workflow definition is not proof that an APK has built; check the actual run and test the artifact on physical devices.
 
 ## Deployment and configuration
 
@@ -64,3 +64,6 @@ Feature work is maintained on draft pull requests and is not automatically merge
 ## Premium product experience
 
 Stage 22 introduces a cosmic-luxury visual system, persistent five-destination navigation, customer discovery and personal dashboards, and a grouped administrator command centre. See [Product Experience](docs/PRODUCT_EXPERIENCE.md) for the design system, conversion principles and remaining release gates.
+
+
+Stage 23 adds a customer Premium destination with server-priced plan discovery, active entitlement display and secure order creation. In-app hosted checkout and payment callback verification are still release gates; an order is never treated as a paid transaction.
