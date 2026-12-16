@@ -1,4 +1,5 @@
 """Private administrator API client; no administrator username is sent by the app."""
+from urllib.parse import quote
 from customer_api import CustomerAPI
 
 
@@ -15,6 +16,55 @@ class AdminAPI(CustomerAPI):
     def billing_status(self):
         return self.request(
             "/admin/billing/razorpay",
+            authenticated=True
+        )
+
+    def set_billing_activation(self, enabled, confirm_merchant_verified=False):
+        return self.request(
+            "/admin/billing/razorpay/activation",
+            {
+                "enabled": bool(enabled),
+                "confirm_merchant_verified": bool(confirm_merchant_verified),
+            },
+            authenticated=True
+        )
+
+    def list_customers(self, search="", status="all", limit=25, offset=0):
+        query = (
+            "?search=" + quote(search.strip(), safe="")
+            + "&status=" + quote(status, safe="")
+            + "&limit=" + str(max(1, min(int(limit), 100)))
+            + "&offset=" + str(max(0, int(offset)))
+        )
+        return self.request(
+            "/admin/customers" + query,
+            authenticated=True
+        )
+
+    def customer_detail(self, customer_id):
+        return self.request(
+            "/admin/customers/" + str(int(customer_id)),
+            authenticated=True
+        )
+
+    def suspend_customer(self, customer_id):
+        return self.request(
+            "/admin/customers/" + str(int(customer_id)) + "/suspend",
+            {},
+            authenticated=True
+        )
+
+    def reactivate_customer(self, customer_id):
+        return self.request(
+            "/admin/customers/" + str(int(customer_id)) + "/reactivate",
+            {},
+            authenticated=True
+        )
+
+    def revoke_customer_sessions(self, customer_id):
+        return self.request(
+            "/admin/customers/" + str(int(customer_id)) + "/revoke-sessions",
+            {},
             authenticated=True
         )
 

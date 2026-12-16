@@ -161,3 +161,12 @@ Example activation payload for live mode, only after Razorpay onboarding and ban
 Disabling payments does not disable the signed webhook endpoint, so payment/refund events for existing orders can still be processed. Customer checkout is blocked while the switch is off. The switch and a minimal activation audit record are stored in the application database; provider credentials remain in protected backend environment secrets. AstroUltra does not store the proprietor's bank account details. Configure the settlement bank only through the official Razorpay merchant dashboard.
 
 The live confirmation is an administrator attestation, not an automated verification of KYC or bank ownership. Do not treat the switch as evidence that Razorpay has approved the account. Live payments must remain off until Razorpay itself has completed merchant verification and a real end-to-end test has passed.
+
+
+## Stage 10: in-app customer administration
+
+The Kivy Admin Dashboard exposes the existing protected customer-management API:
+- Search customers by email or display name, filter all/active/suspended, and paginate the first 50 matches.
+- Open account details (ID, email, display name, verification state, status, locale/timezone, creation timestamp).
+- Suspend or reactivate accounts and revoke customer sessions. The app asks for an explicit second confirmation before these actions.
+- The server remains authoritative: every request requires a valid administrator bearer session and the appropriate customer-read/manage permission. Suspending a customer revokes their sessions in the backend.

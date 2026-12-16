@@ -894,6 +894,12 @@ def run_android():
                 self._admin_otp_page()
             elif name == "admin_dashboard":
                 self._admin_dashboard_page()
+            elif name == "admin_billing":
+                self._admin_billing_page()
+            elif name == "admin_customers":
+                self._admin_customers_page()
+            elif name == "admin_customer_detail":
+                self._admin_customer_detail_page()
             elif name == "guest":
                 self._guest_page()
 
@@ -1203,8 +1209,185 @@ def run_android():
                 "Administrator identity is hidden. Your session is protected by OTP verification and expires automatically.",
                 dp(72), "13sp"
             ))
-            self.page.add_widget(self._button("Razorpay payment controls", self._admin_billing_status))
+            self.page.add_widget(self._button("Customer management", lambda *_: self.show_page("admin_customers")))
+            self.page.add_widget(self._button("Payment settings · Razorpay", lambda *_: self.show_page("admin_billing")))
+            self.page.add_widget(self._button("Refresh payment status", self._admin_billing_status, False))
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
+
+        def _admin_customers_page(self):
+            self._add_title("Customer management", "Search accounts and manage access securely.")
+            self.admin_customer_search = self._input("Search by email or display name")
+            self.page.add_widget(self.admin_customer_search)
+            filters = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(6))
+            for label, status in (("All", "all"), ("Active", "active"), ("Suspended", "suspended")):
+                filters.add_widget(self._button(
+                    label,
+                    lambda *_args, selected=status: self._admin_load_customers(selected),
+                    False
+                ))
+            self.page.add_widget(filters)
+            self.admin_customer_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(6)
+            )
+            self.admin_customer_results.bind(
+                minimum_height=self.admin_customer_results.setter("height")
+            )
+            self.page.add_widget(self.admin_customer_results)
+            self.page.add_widget(self._button("Search customers", lambda *_: self._admin_load_customers(), True))
+            self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
+            self._admin_load_customers("all")
+
+        def _admin_load_customers(self, status=None, *_):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                self.show_page("admin")
+                return
+            if status:
+                self.admin_customer_status = status
+            selected = getattr(self, "admin_customer_status", "all")
+            search = self.admin_customer_search.text if hasattr(self, "admin_customer_search") else ""
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self.admin_customer_results.clear_widgets()
+                items = result.get("items", [])
+                self.admin_customer_results.add_widget(self._label(
+                    str(result.get("total", 0)) + " matching customer account(s)",
+                    dp(34), "13sp", self.PURPLE
+                ))
+                if not items:
+                    self.admin_customer_results.add_widget(self._label(
+                        "No customers found.", dp(42), "13sp"
+                    ))
+                for customer in items:
+                    customer_id = int(customer.get("id", 0))
+                    title = customer.get("display_name") or customer.get("email") or "Customer"
+                    status_text = str(customer.get("status", "unknown")).upper()
+                    self.admin_customer_results.add_widget(self._button(
+                        str(title) + " · " + status_text + " · #" + str(customer_id),
+                        lambda *_args, cid=customer_id: self._admin_open_customer(cid),
+                        False
+                    ))
+                self._set_status("Customer list refreshed.")
+            self._run_async(
+                lambda: self.admin_api.list_customers(search, selected, 50, 0),
+                complete
+            )
+
+        def _admin_open_customer(self, customer_id):
+            self.admin_selected_customer_id = int(customer_id)
+            self.show_page("admin_customer_detail")
+
+        def _admin_customer_detail_page(self):
+            self._add_title("Customer details", "Review account status before taking action.")
+            self.admin_customer_detail_summary = self._label("Loading customer details…", dp(130), "13sp")
+            self.page.add_widget(self.admin_customer_detail_summary)
+            self.admin_customer_action_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(6)
+            )
+            self.admin_customer_action_box.bind(
+                minimum_height=self.admin_customer_action_box.setter("height")
+            )
+            self.page.add_widget(self.admin_customer_action_box)
+            self.page.add_widget(self._button(
+                "Back to customer list", lambda *_: self.show_page("admin_customers"), False
+            ))
+            self._admin_load_customer_detail()
+
+        def _admin_load_customer_detail(self):
+            customer_id = getattr(self, "admin_selected_customer_id", 0)
+            def complete(result, error):
+                if error:
+                    self.admin_customer_detail_summary.text = "Could not load customer: " + str(error)
+                    self._set_status(str(error))
+                    return
+                self.admin_customer_detail_record = result
+                fields = [
+                    "Customer ID: " + str(result.get("id", "")),
+                    "Email: " + str(result.get("email", "")),
+                    "Display name: " + str(result.get("display_name") or "—"),
+                    "Email verified: " + ("Yes" if result.get("email_verified") else "No"),
+                    "Account status: " + str(result.get("status", "unknown")).upper(),
+                    "Timezone: " + str(result.get("timezone") or "—"),
+                    "Locale: " + str(result.get("locale") or "—"),
+                    "Created (UTC timestamp): " + str(result.get("created", "")),
+                ]
+                self.admin_customer_detail_summary.text = "\n".join(fields)
+                self.admin_customer_action_box.clear_widgets()
+                status = result.get("status")
+                if status == "suspended":
+                    self.admin_customer_action_box.add_widget(self._button(
+                        "Reactivate customer",
+                        lambda *_: self._admin_confirm_customer_action("reactivate")
+                    ))
+                else:
+                    self.admin_customer_action_box.add_widget(self._button(
+                        "Suspend customer",
+                        lambda *_: self._admin_confirm_customer_action("suspend")
+                    ))
+                self.admin_customer_action_box.add_widget(self._button(
+                    "Revoke all customer sessions",
+                    lambda *_: self._admin_confirm_customer_action("revoke"),
+                    False
+                ))
+            self._run_async(lambda: self.admin_api.customer_detail(customer_id), complete)
+
+        def _admin_confirm_customer_action(self, action):
+            self.admin_pending_customer_action = action
+            labels = {
+                "suspend": "Confirm suspension: this blocks customer access and revokes sessions.",
+                "reactivate": "Confirm reactivation: the customer can sign in again.",
+                "revoke": "Confirm revocation of all active customer sessions."
+            }
+            self.admin_customer_action_box.clear_widgets()
+            self.admin_customer_action_box.add_widget(self._label(
+                labels[action], dp(66), "13sp"
+            ))
+            self.admin_customer_action_box.add_widget(self._button(
+                "Confirm " + action.upper(),
+                self._admin_execute_customer_action
+            ))
+            self.admin_customer_action_box.add_widget(self._button(
+                "Cancel",
+                lambda *_: self._admin_load_customer_detail(),
+                False
+            ))
+
+        def _admin_execute_customer_action(self, *_):
+            action = getattr(self, "admin_pending_customer_action", "")
+            customer_id = getattr(self, "admin_selected_customer_id", 0)
+            operations = {
+                "suspend": self.admin_api.suspend_customer,
+                "reactivate": self.admin_api.reactivate_customer,
+                "revoke": self.admin_api.revoke_customer_sessions,
+            }
+            if action not in operations:
+                self._set_status("No valid customer action is pending.")
+                return
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    self._admin_load_customer_detail()
+                    return
+                self._set_status("Customer action completed: " + action + ".")
+                self._admin_load_customer_detail()
+            self._run_async(lambda: operations[action](customer_id), complete)
+
+        def _admin_billing_page(self):
+            self._add_title("Payment controls", "Manage checkout availability. Provider secrets remain on the server.")
+            self.admin_billing_summary = self._label("Loading secure payment configuration…", dp(150), "13sp")
+            self.page.add_widget(self.admin_billing_summary)
+            self.page.add_widget(self._button("Refresh configuration", self._admin_billing_status, False))
+            self.admin_billing_actions = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(6)
+            )
+            self.admin_billing_actions.bind(
+                minimum_height=self.admin_billing_actions.setter("height")
+            )
+            self.page.add_widget(self.admin_billing_actions)
+            self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
+            self._admin_billing_status()
 
         def _admin_billing_status(self, *_):
             if not self.admin_api or not self.admin_api.token:
@@ -1214,11 +1397,65 @@ def run_android():
             def complete(result, error):
                 if error:
                     self._set_status(str(error))
+                    if hasattr(self, "admin_billing_summary"):
+                        self.admin_billing_summary.text = "Could not load payment settings: " + str(error)
                     return
-                enabled = result.get("payments_enabled", False)
-                mode = result.get("mode", "unknown")
-                self._set_status("Razorpay mode: " + str(mode) + " | Payments: " + ("enabled" if enabled else "disabled"))
+                plans = result.get("plans_configured", {})
+                lines = [
+                    "Gateway mode: " + str(result.get("mode", "unknown")).upper(),
+                    "Customer checkout: " + ("ENABLED" if result.get("payments_enabled") else "DISABLED"),
+                    "Key ID configured: " + ("Yes" if result.get("key_id_configured") else "No"),
+                    "API secret configured: " + ("Yes" if result.get("key_secret_configured") else "No"),
+                    "Webhook secret configured: " + ("Yes" if result.get("webhook_secret_configured") else "No"),
+                    "Monthly plan configured: " + ("Yes" if plans.get("premium_monthly") else "No"),
+                    "Annual plan configured: " + ("Yes" if plans.get("premium_annual") else "No"),
+                    "Live merchant verification confirmed: " + ("Yes" if result.get("merchant_verification_confirmation") else "No"),
+                    "Test activation ready: " + ("Yes" if result.get("ready_for_test_activation") else "No"),
+                    "Live activation ready: " + ("Yes" if result.get("ready_for_live_activation") else "No"),
+                    "",
+                    "Add or rotate Razorpay secrets only in your hosting provider's secret manager. This screen never displays them."
+                ]
+                summary = "\n".join(lines)
+                if hasattr(self, "admin_billing_summary"):
+                    self.admin_billing_summary.text = summary
+                if hasattr(self, "admin_billing_actions"):
+                    self.admin_billing_actions.clear_widgets()
+                    mode = result.get("mode")
+                    if mode == "test":
+                        self.admin_billing_actions.add_widget(self._button(
+                            "Enable TEST payments",
+                            lambda *_: self._admin_set_billing_activation(True, False)
+                        ))
+                    elif mode == "live":
+                        self.admin_billing_actions.add_widget(self._button(
+                            "Enable LIVE payments · confirm merchant and bank verified",
+                            lambda *_: self._admin_set_billing_activation(True, True)
+                        ))
+                    self.admin_billing_actions.add_widget(self._button(
+                        "Disable customer checkout",
+                        lambda *_: self._admin_set_billing_activation(False, False),
+                        False
+                    ))
+                self._set_status("Payment settings refreshed.")
             self._run_async(self.admin_api.billing_status, complete)
+
+        def _admin_set_billing_activation(self, enabled, confirm_merchant_verified=False):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                self.show_page("admin")
+                return
+            if enabled and confirm_merchant_verified:
+                self._set_status("You are attesting that Razorpay approved the live merchant account and verified its settlement bank account.")
+            def complete(result, error):
+                if error:
+                    self._set_status(str(error))
+                    return
+                self._set_status("Customer checkout " + ("enabled" if result.get("payments_enabled") else "disabled") + ".")
+                self._admin_billing_status()
+            self._run_async(
+                lambda: self.admin_api.set_billing_activation(enabled, confirm_merchant_verified),
+                complete
+            )
 
         def _admin_logout(self, *_):
             api = self.admin_api
