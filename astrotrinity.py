@@ -35,14 +35,13 @@ import secrets
 import sqlite3
 import smtplib
 import logging
+import ssl
 from pathlib import Path
 from email.message import EmailMessage
 from datetime import datetime
 
 APP_NAME = "AstroTrinity Ultra"
 APP_VERSION = "8.0.0"
-DEFAULT_ADMIN_LOGIN_ID = "AstroGuru P3"
-
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
@@ -68,8 +67,17 @@ logger = logging.getLogger("astrotrinity")
 
 def get_db():
     database_path = Path(DB_PATH).expanduser()
-    database_path.parent.mkdir(parents=True, exist_ok=True)
+    database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(database_path.parent, 0o700)
+    except OSError:
+        logger.warning("Could not restrict authentication data directory permissions.")
     db = sqlite3.connect(str(database_path), timeout=20)
+    try:
+        if database_path.exists():
+            os.chmod(database_path, 0o600)
+    except OSError:
+        logger.warning("Could not restrict authentication database permissions.")
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
@@ -136,10 +144,24 @@ def required_env(name):
 
 
 def admin_login_id():
-    return os.getenv(
-        "ASTRO_ADMIN_USERNAME",
-        DEFAULT_ADMIN_LOGIN_ID
-    ).strip()
+    return required_env("ASTRO_ADMIN_USERNAME")
+
+
+def verify_admin_password(password):
+    """Verify the configured Argon2id password hash; fail closed on misconfiguration."""
+    encoded_hash = required_env("ASTRO_ADMIN_PASSWORD_HASH")
+    if not password or len(password) < 12:
+        return False
+    try:
+        from argon2 import PasswordHasher
+        from argon2.exceptions import (
+            InvalidHashError, VerificationError, VerifyMismatchError
+        )
+        return PasswordHasher().verify(encoded_hash, password)
+    except (InvalidHashError, VerificationError, VerifyMismatchError):
+        return False
+    except ImportError as exc:
+        raise RuntimeError("Admin password verification requires argon2-cffi.") from exc
 
 
 def admin_email():
@@ -173,7 +195,7 @@ def send_email_otp(code):
 
     with smtplib.SMTP(host, port, timeout=20) as smtp:
         smtp.ehlo()
-        smtp.starttls()
+        smtp.starttls(context=ssl.create_default_context())
         smtp.ehlo()
         smtp.login(username, password)
         smtp.send_message(message)
@@ -454,10 +476,10 @@ def run_server():
     )
 
     class LoginRequest(BaseModel):
-        # Password is deliberately optional. Admin access is authorized by
-        # the configured username plus the email OTP sent to the fixed address.
+        # Admin access requires the configured username, Argon2id password,
+        # and a one-time code sent to the fixed administrator email address.
         login_id: str = Field(min_length=1, max_length=100)
-        password: str = Field(default="", max_length=256)
+        password: str = Field(min_length=12, max_length=256)
 
     class OTPRequest(BaseModel):
         challenge_id: str = Field(min_length=20, max_length=200)
@@ -492,9 +514,22 @@ def run_server():
                 detail="Invalid login credentials."
             )
 
-        # No password check is performed: the configured Admin username
-        # starts the email OTP challenge. The OTP is the required second step.
-        clear_login_failures(key)
+        try:
+            password_ok = verify_admin_password(data.password)
+        except RuntimeError:
+            logger.exception("Admin password verifier is not configured")
+            raise HTTPException(
+                status_code=503,
+                detail="Admin authentication is not configured."
+            )
+
+        if not password_ok:
+            record_login_failure(key)
+            audit("admin_login_failed", "invalid_password")
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid login credentials."
+            )
 
         try:
             challenge_id = create_otp("email")
@@ -532,6 +567,7 @@ def run_server():
                 detail="Invalid or expired email OTP."
             )
 
+        clear_login_failures(login_key(admin_login_id()))
         token = create_admin_session()
         audit("admin_login_success")
 
