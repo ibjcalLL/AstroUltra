@@ -530,6 +530,12 @@ def create_customer_router():
                     "UPDATE customer_entitlements SET status = 'revoked' WHERE customer_id = ?",
                     (customer_id,)
                 )
+            # Purge customer-owned Destini cloud data as part of account deletion.
+            try:
+                from destini_cloud import purge_customer_data
+                purge_customer_data(customer_id)
+            except ImportError:
+                pass
             db.execute("DELETE FROM customer_email_challenges WHERE customer_id = ?", (customer_id,))
             db.execute("DELETE FROM customer_sessions WHERE customer_id = ?", (customer_id,))
             # Retain audit history without retaining a direct customer foreign key.

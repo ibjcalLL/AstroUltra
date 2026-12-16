@@ -490,6 +490,13 @@ def run_server():
     app.include_router(create_billing_router(_validate_customer_session))
     app.include_router(create_billing_admin_router(validate_admin_session))
 
+    from destini_cloud import (
+        create_destini_customer_router,
+        create_destini_admin_router,
+    )
+    app.include_router(create_destini_customer_router(_validate_customer_session))
+    app.include_router(create_destini_admin_router(validate_admin_session))
+
     def _validate_admin_for_customer_tools(authorization):
         try:
             return validate_admin_session(authorization)
@@ -726,6 +733,8 @@ def run_android():
             self.customer_email = ""
             self.destini = DestiniDesigner(DATA_DIR / "destini_designer.db")
             self.destini_language = "en"
+            self.destini_conversation_id = ""
+            self.destini_delete_candidate = None
             if kivy_platform not in ("android", "ios"):
                 Window.size = (430, 850)
             Window.clearcolor = self.LIGHT
@@ -734,7 +743,7 @@ def run_android():
                 orientation="vertical", padding=dp(12), spacing=dp(8)
             )
             header = BoxLayout(
-                orientation="vertical", size_hint_y=None, height=dp(88),
+                orientation="vertical", size_hint_y=None, height=dp(128),
                 padding=(dp(12), dp(8)), spacing=dp(3)
             )
             header.canvas.before.clear()
@@ -760,8 +769,19 @@ def run_android():
             header.add_widget(header_top)
             header.add_widget(Label(
                 text="Your personal cosmic companion",
-                color=(0.88, 0.9, 1, 1), font_size="12sp", halign="left"
+                color=(0.88, 0.9, 1, 1), font_size="12sp", halign="left",
+                size_hint_y=None, height=dp(18)
             ))
+            remedy_header = BoxLayout(
+                orientation="horizontal", size_hint_y=None, height=dp(38), spacing=dp(8)
+            )
+            yantra_header = self._button("✧ YANTRA REMEDY", lambda *_: self.show_page("yantra_remedy"))
+            yantra_header.background_color = (0.02, 0.48, 0.55, 1)
+            mantra_header = self._button("ॐ MANTRA REMEDY", lambda *_: self.show_page("mantra_remedy"))
+            mantra_header.background_color = (0.62, 0.22, 0.40, 1)
+            remedy_header.add_widget(yantra_header)
+            remedy_header.add_widget(mantra_header)
+            header.add_widget(remedy_header)
             self.root_box.add_widget(header)
 
             self.status = Label(
@@ -788,6 +808,16 @@ def run_android():
             ):
                 nav.add_widget(self._button(caption, lambda _btn, p=target: self.show_page(p)))
             self.root_box.add_widget(nav)
+            remedy_footer = BoxLayout(
+                orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8)
+            )
+            yantra_footer = self._button("YANTRA REMEDY", lambda *_: self.show_page("yantra_remedy"))
+            yantra_footer.background_color = (0.02, 0.48, 0.55, 1)
+            mantra_footer = self._button("MANTRA REMEDY", lambda *_: self.show_page("mantra_remedy"))
+            mantra_footer.background_color = (0.62, 0.22, 0.40, 1)
+            remedy_footer.add_widget(yantra_footer)
+            remedy_footer.add_widget(mantra_footer)
+            self.root_box.add_widget(remedy_footer)
             self.show_page("home")
             return self.root_box
 
@@ -911,6 +941,10 @@ def run_android():
                 self._admin_customer_detail_page()
             elif name == "destini":
                 self._destini_page()
+            elif name == "yantra_remedy":
+                self._remedy_page("yantra")
+            elif name == "mantra_remedy":
+                self._remedy_page("mantra")
             elif name == "admin_bot_training":
                 self._admin_bot_training_page()
             elif name == "guest":
@@ -1229,7 +1263,7 @@ def run_android():
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
 
         def _destini_page(self):
-            self._add_title("✦ Destini Designer", "Your multilingual astrology guide · English · বাংলা · हिन्दी")
+            self._add_title("✦ Destini Designer", "Your conversational astrology companion · English · বাংলা · हिन्दी")
             language_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(6))
             for code in LANGUAGES:
                 language_row.add_widget(self._button(
@@ -1239,18 +1273,18 @@ def run_android():
                 ))
             self.page.add_widget(language_row)
             self.destini_question_input = self._input(
-                "Ask about astrology, horoscope, birth chart, love, career…",
+                "Ask anything about astrology, relationships, career, or your birth chart…",
                 multiline=True
             )
             self.destini_question_input.height = dp(88)
             self.page.add_widget(self.destini_question_input)
-            self.page.add_widget(self._button("Ask Destini", self._destini_ask))
+            self.page.add_widget(self._button("Send to Destini Designer", self._destini_ask))
             self.destini_answer_label = self._label(
-                "Namaste! Ask me an astrology question. Choose your preferred language above.",
-                dp(190), "14sp"
+                "Namaste! Sign in to use cloud AI conversations and sync your chat history across devices. Guest mode uses the built-in FAQ guide.",
+                dp(220), "14sp"
             )
             self.page.add_widget(self.destini_answer_label)
-            self.page.add_widget(self._label("Popular questions to explore", dp(32), "15sp", self.GOLD))
+            self.page.add_widget(self._label("Suggested questions", dp(32), "15sp", self.GOLD))
             self.destini_suggestions_box = BoxLayout(
                 orientation="vertical", size_hint_y=None, spacing=dp(5)
             )
@@ -1259,10 +1293,15 @@ def run_android():
             )
             self.page.add_widget(self.destini_suggestions_box)
             self._destini_refresh_suggestions()
+            if self.api and self.api.token:
+                self.page.add_widget(self._button("My synchronized conversations", self._destini_load_chats, False))
             self.page.add_widget(self._label(
-                "Destini uses traditional astrology interpretations for reflection, not guaranteed predictions. "
-                "For health, legal or financial decisions, seek qualified professional advice.",
-                dp(72), "11sp"
+                "Cloud chat privacy: signed-in conversations are saved to your account and sent to the configured AI provider to generate replies. Do not share passwords, OTPs, bank details or other sensitive information.",
+                dp(72), "11sp", (0.45, 0.25, 0.32, 1)
+            ))
+            self.page.add_widget(self._label(
+                "Astrology is a traditional reflective practice, not guaranteed prediction. Destini does not replace qualified medical, legal or financial advice.",
+                dp(66), "11sp"
             ))
 
         def _destini_set_language(self, language):
@@ -1291,13 +1330,131 @@ def run_android():
                 self.destini_answer_label.text = {
                     "en": "Please type a question first.",
                     "bn": "প্রথমে একটি প্রশ্ন লিখুন।",
-                    "hi": "कृपया पहले अपना प्रश्न लिखें।"
+                    "hi": "कृपया पहले अपना प्रश्न লিখুন।"
                 }[self.destini_language]
                 return
+            if self.api and self.api.token:
+                self._run_async(
+                    lambda: self.api.destini_chat(
+                        question, self.destini_language, self.destini_conversation_id
+                    ),
+                    self._destini_chat_complete
+                )
+                return
             result = self.destini.answer(question, self.destini_language)
-            prefix = "✦ " + result.get("category", "Destini Designer") + "\n\n" if result.get("matched") else "✦ Destini Designer\n\n"
+            prefix = "✦ " + result.get("category", "Destini Designer") + "\n\n" if result.get("matched") else "✦ Destini Designer · Guest FAQ\n\n"
             self.destini_answer_label.text = prefix + result["answer"]
             self._destini_refresh_suggestions(result.get("suggestions"))
+
+        def _destini_chat_complete(self, result, error):
+            if error:
+                self.destini_answer_label.text = "Cloud chat unavailable: " + str(error)
+                return
+            self.destini_conversation_id = result.get("conversation_id", self.destini_conversation_id)
+            self.destini_answer_label.text = "✦ Destini Designer · Cloud AI\n\n" + result.get("answer", "")
+            self.destini_question_input.text = ""
+
+        def _destini_load_chats(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Sign in to view synchronized conversations.")
+                return
+            self._run_async(self.api.destini_conversations, self._destini_chats_loaded)
+
+        def _destini_chats_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.destini_chats_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(5)
+            )
+            self.destini_chats_box.bind(
+                minimum_height=self.destini_chats_box.setter("height")
+            )
+            for item in result.get("items", []):
+                chat_row = BoxLayout(
+                    orientation="horizontal", size_hint_y=None,
+                    height=dp(48), spacing=dp(5)
+                )
+                chat_row.add_widget(self._button(
+                    (item.get("title") or "Destini conversation")[:72],
+                    lambda *_args, cid=item["id"]: self._destini_open_chat(cid),
+                    False
+                ))
+                delete_button = self._button(
+                    "Delete", lambda *_args, cid=item["id"]: self._destini_delete_chat(cid),
+                    False
+                )
+                delete_button.background_color = (0.62, 0.22, 0.40, 1)
+                chat_row.add_widget(delete_button)
+                self.destini_chats_box.add_widget(chat_row)
+            self.page.add_widget(self._label("Your cloud conversations", dp(32), "14sp", self.GOLD))
+            self.page.add_widget(self.destini_chats_box)
+            self._set_status("Cloud conversations synchronized.")
+
+        def _destini_delete_chat(self, conversation_id):
+            if not self.api or not self.api.token:
+                return
+            if self.destini_delete_candidate != conversation_id:
+                self.destini_delete_candidate = conversation_id
+                self._set_status("Tap Delete again to confirm permanent removal of this conversation.")
+                return
+            self.destini_delete_candidate = None
+            self._run_async(
+                lambda: self.api.delete_destini_conversation(conversation_id),
+                self._destini_delete_chat_complete
+            )
+
+        def _destini_delete_chat_complete(self, result, error):
+            if error:
+                self._set_status("Could not delete conversation: " + str(error))
+                return
+            self.destini_conversation_id = ""
+            self._set_status("Conversation deleted from your cloud account.")
+            self._destini_load_chats()
+
+        def _destini_open_chat(self, conversation_id):
+            self._run_async(
+                lambda: self.api.destini_conversation(conversation_id),
+                self._destini_chat_loaded
+            )
+
+        def _destini_chat_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.destini_conversation_id = result.get("conversation_id", "")
+            lines = []
+            for item in result.get("messages", [])[-8:]:
+                speaker = "You" if item["role"] == "user" else "Destini"
+                lines.append(speaker + ": " + item["content"])
+            self.destini_answer_label.text = "\n\n".join(lines)
+            self._set_status("Conversation restored from your cloud account.")
+
+        def _remedy_page(self, kind):
+            if kind == "yantra":
+                self._add_title("✧ Yantra Remedy", "Traditional sacred geometry and symbolic focus")
+                self.page.add_widget(self._label(
+                    "Yantras are geometric designs used in some Hindu spiritual traditions as aids for meditation, devotion and focused intention. Different traditions associate different yantras with particular deities or symbolic themes.",
+                    dp(150), "15sp"
+                ))
+                self.page.add_widget(self._label(
+                    "Explore respectfully: learn the tradition and meaning, use a yantra as a personal contemplative practice if it is meaningful to you, and avoid claims that a diagram guarantees wealth, health, marriage or protection.",
+                    dp(125), "14sp", (0.02, 0.48, 0.55, 1)
+                ))
+            else:
+                self._add_title("ॐ Mantra Remedy", "Traditional sound, prayer and mindful repetition")
+                self.page.add_widget(self._label(
+                    "Mantras are sacred words, syllables or verses repeated in particular spiritual traditions. People may use them for prayer, meditation, devotion or calming attention. Pronunciation, initiation and practice guidance can vary by lineage.",
+                    dp(150), "15sp"
+                ))
+                self.page.add_widget(self._label(
+                    "Choose practices freely and respectfully. A mantra is not a guaranteed cure or a substitute for medical care, practical action or professional support. No one should pressure you to pay for a ritual or promise certain results.",
+                    dp(125), "14sp", (0.62, 0.22, 0.40, 1)
+                ))
+            self.page.add_widget(self._button(
+                "Ask Destini Designer about " + ("Yantras" if kind == "yantra" else "Mantras"),
+                lambda *_: self.show_page("destini")
+            ))
 
         def _admin_bot_training_page(self):
             self._add_title("Destini Designer · Training", "Review unanswered questions and approve new multilingual FAQs.")
@@ -1319,6 +1476,26 @@ def run_android():
                     False
                 ))
             self.page.add_widget(self.destini_pending_box)
+            self.page.add_widget(self._label("Shared cloud moderation queue", dp(34), "14sp", (0.02, 0.48, 0.55, 1)))
+            self.destini_cloud_pending_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(5)
+            )
+            self.destini_cloud_pending_box.bind(
+                minimum_height=self.destini_cloud_pending_box.setter("height")
+            )
+            self.page.add_widget(self.destini_cloud_pending_box)
+            self.destini_cloud_pending_selected_id = None
+            self.page.add_widget(self._label("Recent moderation audit", dp(32), "14sp", (0.62, 0.22, 0.40, 1)))
+            self.destini_audit_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(4)
+            )
+            self.destini_audit_box.bind(
+                minimum_height=self.destini_audit_box.setter("height")
+            )
+            self.page.add_widget(self.destini_audit_box)
+            if self.admin_api and self.admin_api.token:
+                self._admin_load_cloud_destini_pending()
+                self._admin_load_destini_audit()
             self.page.add_widget(self._label("Question in all three languages", dp(34), "14sp", self.GOLD))
             self.destini_train_q_en = self._input("Question · English")
             self.destini_train_q_bn = self._input("প্রশ্ন · বাংলা")
@@ -1337,9 +1514,86 @@ def run_android():
             self.page.add_widget(self._button("Approve and add to Destini knowledge", self._destini_save_training))
             self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
             self.page.add_widget(self._label(
-                "Training is manual: unanswered questions are suggestions, not trusted facts. Review the source and write all three answers before approval. Entries are stored locally on this device for now.",
+                "Training is moderated: review each shared question, verify its source, then approve or reject. Approved FAQs are stored centrally and synchronize across signed-in devices.",
                 dp(80), "11sp"
             ))
+
+        def _admin_load_cloud_destini_pending(self):
+            if not self.admin_api or not self.admin_api.token:
+                return
+            self._run_async(
+                lambda: self.admin_api.destini_pending("pending", 50),
+                self._admin_cloud_destini_pending_loaded
+            )
+
+        def _admin_load_destini_audit(self):
+            if not self.admin_api or not self.admin_api.token:
+                return
+            self._run_async(self.admin_api.destini_audit, self._admin_destini_audit_loaded)
+
+        def _admin_destini_audit_loaded(self, result, error):
+            if error:
+                self._set_status("Moderation audit unavailable: " + str(error))
+                return
+            self.destini_audit_box.clear_widgets()
+            for item in result.get("items", [])[:10]:
+                self.destini_audit_box.add_widget(self._label(
+                    "#" + str(item["pending_id"]) + " · " + item["decision"].upper()
+                    + " · " + str(item["reviewer"]),
+                    dp(28), "11sp", self.INK
+                ))
+
+        def _admin_cloud_destini_pending_loaded(self, result, error):
+            if error:
+                self._set_status("Cloud moderation queue unavailable: " + str(error))
+                return
+            self.destini_cloud_pending_box.clear_widgets()
+            items = result.get("items", [])
+            self.destini_cloud_pending_box.add_widget(self._label(
+                str(len(items)) + " shared question(s) awaiting moderation.",
+                dp(32), "12sp", (0.02, 0.48, 0.55, 1)
+            ))
+            for item in items:
+                row = BoxLayout(
+                    orientation="horizontal", size_hint_y=None,
+                    height=dp(48), spacing=dp(5)
+                )
+                row.add_widget(self._button(
+                    "[" + item["language"].upper() + "] " + item["question"][:90],
+                    lambda *_args, selected=item: self._destini_select_cloud_pending(selected),
+                    False
+                ))
+                reject = self._button(
+                    "Reject", lambda *_args, selected=item: self._destini_reject_cloud_pending(selected["id"]),
+                    False
+                )
+                reject.background_color = (0.62, 0.22, 0.40, 1)
+                row.add_widget(reject)
+                self.destini_cloud_pending_box.add_widget(row)
+
+        def _destini_select_cloud_pending(self, item):
+            self.destini_cloud_pending_selected_id = int(item["id"])
+            self.destini_pending_selected_id = None
+            target = {"en": self.destini_train_q_en, "bn": self.destini_train_q_bn, "hi": self.destini_train_q_hi}.get(item["language"], self.destini_train_q_en)
+            target.text = item["question"]
+            self._set_status("Shared question selected. Complete all translations and answers before approving.")
+
+        def _destini_reject_cloud_pending(self, pending_id):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Administrator sign-in required.")
+                return
+            self._run_async(
+                lambda: self.admin_api.review_destini_question(pending_id, "reject", note="Rejected by administrator"),
+                self._destini_cloud_review_complete
+            )
+
+        def _destini_cloud_review_complete(self, result, error):
+            if error:
+                self._set_status("Moderation action failed: " + str(error))
+                return
+            self._set_status("Cloud FAQ moderation updated.")
+            self._admin_load_cloud_destini_pending()
+            self._admin_load_destini_audit()
 
         def _destini_select_pending(self, item):
             self.destini_pending_selected_id = item["id"]
@@ -1362,6 +1616,19 @@ def run_android():
                 "bn": self.destini_train_a_bn.text,
                 "hi": self.destini_train_a_hi.text
             }
+            if self.destini_cloud_pending_selected_id is not None:
+                if not self.admin_api or not self.admin_api.token:
+                    self._set_status("Administrator sign-in required.")
+                    return
+                self._run_async(
+                    lambda: self.admin_api.review_destini_question(
+                        self.destini_cloud_pending_selected_id,
+                        "approve", questions, answers
+                    ),
+                    self._destini_cloud_review_complete
+                )
+                self.destini_cloud_pending_selected_id = None
+                return
             try:
                 self.destini.add_custom_faq(
                     questions, answers, self.destini_pending_selected_id
@@ -1369,7 +1636,7 @@ def run_android():
             except ValueError as exc:
                 self._set_status(str(exc))
                 return
-            self._set_status("Approved FAQ added to Destini Designer.")
+            self._set_status("Approved FAQ added to local guest knowledge.")
             self.show_page("admin_bot_training")
 
         def _admin_customers_page(self):
