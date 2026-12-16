@@ -1,6 +1,6 @@
 
 """
-AstroTrinity Ultra — V8.0.0
+AstroTrinity Ultra — V9.1.0
 Single Python source:
   Desktop (macOS/Linux/Windows): python3 astrotrinity.py
   Android package: use this file as Buildozer's main.py entry point
@@ -17,7 +17,7 @@ Backend setup:
 Security:
 - Never hardcode passwords, OTPs, API keys or provider credentials.
 - Admin identity is fixed in server configuration and never displayed or sent by the app.
-- Admin login requires the configured Argon2id password followed by email OTP.
+- Admin login requires a single-use email OTP; no administrator username or password is entered in the app.
 - A session is issued only after successful email OTP verification.
 
 Compatibility:
@@ -41,7 +41,7 @@ from datetime import datetime
 from destini_designer import DestiniDesigner, LANGUAGES, LANGUAGE_NAMES
 
 APP_NAME = "AstroTrinity Ultra"
-APP_VERSION = "8.0.0"
+APP_VERSION = "9.1.0"
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
@@ -141,27 +141,6 @@ def required_env(name):
     if not value:
         raise RuntimeError("Missing required server setting: " + name)
     return value
-
-
-def admin_login_id():
-    return required_env("ASTRO_ADMIN_USERNAME")
-
-
-def verify_admin_password(password):
-    """Verify the configured Argon2id password hash; fail closed on misconfiguration."""
-    encoded_hash = required_env("ASTRO_ADMIN_PASSWORD_HASH")
-    if not password or len(password) < 12:
-        return False
-    try:
-        from argon2 import PasswordHasher
-        from argon2.exceptions import (
-            InvalidHashError, VerificationError, VerifyMismatchError
-        )
-        return PasswordHasher().verify(encoded_hash, password)
-    except (InvalidHashError, VerificationError, VerifyMismatchError):
-        return False
-    except ImportError as exc:
-        raise RuntimeError("Admin password verification requires argon2-cffi.") from exc
 
 
 def admin_email():
@@ -522,10 +501,6 @@ def run_server():
     app.include_router(create_customer_admin_router(_validate_admin_for_customer_tools))
     app.include_router(create_customer_audit_router(_validate_admin_for_customer_tools))
 
-    class LoginRequest(BaseModel):
-        # The administrator identity is fixed in server configuration and is never sent by the app.
-        password: str = Field(min_length=12, max_length=256)
-
     class OTPRequest(BaseModel):
         challenge_id: str = Field(min_length=20, max_length=200)
         code: str = Field(min_length=6, max_length=6)
@@ -539,32 +514,21 @@ def run_server():
         }
 
     @app.post("/admin/auth/login")
-    def admin_login(data: LoginRequest):
-        expected_id = admin_login_id()
-        key = login_key(expected_id)
+    def admin_login():
+        try:
+            key = login_key(admin_email())
+        except RuntimeError:
+            logger.exception("Admin email is not configured")
+            raise HTTPException(
+                status_code=503,
+                detail="Admin authentication is not configured."
+            )
 
         if is_login_locked(key):
             audit("admin_login_locked")
             raise HTTPException(
                 status_code=429,
                 detail="Login temporarily locked."
-            )
-
-        try:
-            password_ok = verify_admin_password(data.password)
-        except RuntimeError:
-            logger.exception("Admin password verifier is not configured")
-            raise HTTPException(
-                status_code=503,
-                detail="Admin authentication is not configured."
-            )
-
-        if not password_ok:
-            record_login_failure(key)
-            audit("admin_login_failed", "invalid_password")
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid login credentials."
             )
 
         try:
@@ -579,8 +543,7 @@ def run_server():
                 detail="Email OTP delivery failed."
             )
 
-        audit("admin_password_accepted_email_otp_sent")
-
+        audit("admin_email_otp_sent")
         return {
             "status": "email_otp_sent",
             "message": "Verification code sent. Verify the email OTP to complete login.",
@@ -596,17 +559,33 @@ def run_server():
                 detail="OTP must contain exactly six digits."
             )
 
+        try:
+            key = login_key(admin_email())
+        except RuntimeError:
+            logger.exception("Admin email is not configured")
+            raise HTTPException(
+                status_code=503,
+                detail="Admin authentication is not configured."
+            )
+
+        if is_login_locked(key):
+            audit("admin_login_locked")
+            raise HTTPException(
+                status_code=429,
+                detail="Login temporarily locked."
+            )
+
         if not verify_otp(data.challenge_id, "email", data.code):
+            record_login_failure(key)
             audit("admin_email_otp_failed")
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or expired email OTP."
             )
 
-        clear_login_failures(login_key(admin_login_id()))
+        clear_login_failures(key)
         token = create_admin_session()
         audit("admin_login_success")
-
         return {
             "status": "authenticated",
             "access_token": token,
@@ -1908,14 +1887,12 @@ def run_android():
                 complete({}, None)
 
         def _admin_page(self):
-            self._add_title("Administrator access", "Private administrator sign-in. Your admin identity is fixed on the server and is not displayed here.")
+            self._add_title("Administrator access", "Enter the secure API address. A one-time code will be sent to the registered administrator email.")
             self.admin_api_base = self._input("Secure API address (https://api.example.com)")
             from os import getenv
             self.admin_api_base.text = getenv("ASTRO_API_BASE_URL", "")
-            self.admin_password = self._input("Administrator password", password=True)
             self.page.add_widget(self.admin_api_base)
-            self.page.add_widget(self.admin_password)
-            self.page.add_widget(self._button("Continue and send OTP", self._admin_request_otp))
+            self.page.add_widget(self._button("Admin Login — Send OTP", self._admin_request_otp))
             self.page.add_widget(self._label(
                 "A one-time verification code is required for every administrator sign-in.",
                 dp(56), "12sp"
@@ -1929,10 +1906,6 @@ def run_android():
             except Exception as exc:
                 self._set_status(str(exc))
                 return
-            password = self.admin_password.text
-            if not password:
-                self._set_status("Enter the administrator password.")
-                return
             def complete(result, error):
                 if error:
                     self._set_status(str(error))
@@ -1941,7 +1914,7 @@ def run_android():
                 self.admin_challenge_id = result.get("challenge_id", "")
                 self.show_page("admin_otp")
                 self._set_status("Verification code sent. Enter it to open the Admin Dashboard.")
-            self._run_async(lambda: api.login(password), complete)
+            self._run_async(api.login, complete)
 
         def _admin_otp_page(self):
             self._add_title("Admin verification", "Enter the six-digit, time-limited code sent to the administrator email.")
