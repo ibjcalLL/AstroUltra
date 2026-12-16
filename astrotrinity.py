@@ -496,6 +496,9 @@ def run_server():
     )
     app.include_router(create_destini_customer_router(_validate_customer_session))
     app.include_router(create_destini_admin_router(validate_admin_session))
+    from wellness import create_wellness_router, create_wellness_admin_router
+    app.include_router(create_wellness_router(_validate_customer_session))
+    app.include_router(create_wellness_admin_router(validate_admin_session))
 
     def _validate_admin_for_customer_tools(authorization):
         try:
@@ -818,6 +821,8 @@ def run_android():
             remedy_footer.add_widget(yantra_footer)
             remedy_footer.add_widget(mantra_footer)
             self.root_box.add_widget(remedy_footer)
+            self._wellness_check_inflight = False
+            Clock.schedule_interval(self._poll_wellness_alerts, 30)
             self.show_page("home")
             return self.root_box
 
@@ -927,6 +932,14 @@ def run_android():
                 self._dashboard_page()
             elif name == "profile":
                 self._profile_page()
+            elif name == "wellness_dashboard":
+                self._wellness_dashboard_page()
+            elif name == "wellness_reminder":
+                self._wellness_reminder_page()
+            elif name == "wellness_music":
+                self._wellness_music_page()
+            elif name == "wellness_consultation":
+                self._wellness_consultation_page()
             elif name == "admin":
                 self._admin_page()
             elif name == "admin_otp":
@@ -935,6 +948,8 @@ def run_android():
                 self._admin_dashboard_page()
             elif name == "admin_billing":
                 self._admin_billing_page()
+            elif name == "admin_wellness":
+                self._admin_wellness_page()
             elif name == "admin_customers":
                 self._admin_customers_page()
             elif name == "admin_customer_detail":
@@ -1050,6 +1065,7 @@ def run_android():
                 dp(58), "17sp", self.PURPLE
             ))
             self.page.add_widget(self._button("My profile", lambda *_: self.show_page("profile")))
+            self.page.add_widget(self._button("Wellness & Meditation", lambda *_: self.show_page("wellness_dashboard")))
             self.page.add_widget(self._button("Free numerology tools", lambda *_: self.show_page("guest"), False))
             self.page.add_widget(self._label(
                 "Your account is connected. Personal reports, saved readings, astrology modules, "
@@ -1058,6 +1074,304 @@ def run_android():
             ))
             self.page.add_widget(self._button("Delete my account", lambda *_: self.show_page("delete"), False))
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
+
+
+
+        def _admin_wellness_page(self):
+            self._add_title("Wellness consultation requests", "Review customer requests and confirm or decline availability.")
+            self.admin_wellness_results = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(8)
+            )
+            self.admin_wellness_results.bind(
+                minimum_height=self.admin_wellness_results.setter("height")
+            )
+            self.page.add_widget(self.admin_wellness_results)
+            self.page.add_widget(self._button("Refresh requests", self._admin_wellness_load, False))
+            self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
+            self._admin_wellness_load()
+
+        def _admin_wellness_load(self, *_):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                return
+            self._run_async(self.admin_api.wellness_consultations, self._admin_wellness_loaded)
+
+        def _admin_wellness_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self.admin_wellness_results.clear_widgets()
+            for item in result.get("consultations", []):
+                self.admin_wellness_results.add_widget(self._label(
+                    "{} · {} {} ({})\n{}\n{}\nStatus: {}".format(
+                        item.get("topic", "Consultation"),
+                        item.get("preferred_date", ""), item.get("preferred_time", ""),
+                        item.get("timezone", ""), item.get("notes", ""),
+                        "Customer ID " + str(item.get("customer_id", "")),
+                        item.get("status", "requested")
+                    ), dp(100), "13sp"
+                ))
+                if item.get("status") == "requested":
+                    actions = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(48), spacing=dp(8))
+                    actions.add_widget(self._button(
+                        "Confirm", lambda *_args, cid=item["id"]: self._admin_wellness_review(cid, "confirmed")
+                    ))
+                    actions.add_widget(self._button(
+                        "Decline", lambda *_args, cid=item["id"]: self._admin_wellness_review(cid, "declined"), False
+                    ))
+                    self.admin_wellness_results.add_widget(actions)
+            if not result.get("consultations"):
+                self.admin_wellness_results.add_widget(self._label("No consultation requests awaiting review.", dp(50), "13sp"))
+
+        def _admin_wellness_review(self, consultation_id, status):
+            if not self.admin_api or not self.admin_api.token:
+                self._set_status("Please verify Admin OTP again.")
+                return
+            self._run_async(
+                lambda: self.admin_api.review_wellness_consultation(consultation_id, status),
+                lambda result, error: self._admin_wellness_action_done(result, error)
+            )
+
+        def _admin_wellness_action_done(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            self._set_status("Consultation request " + result.get("status", "updated") + ".")
+            self._admin_wellness_load()
+
+        def _wellness_dashboard_page(self):
+            self._add_title("Wellness & Meditation", "Build a calmer routine with reminders you control.")
+            self.page.add_widget(self._label(
+                "Choose a practice, set your own time and weekdays, and receive an alert while the app is active.",
+                dp(66), "13sp"
+            ))
+            for caption, kind in (
+                ("Yoga practice", "yoga"),
+                ("Meditation session", "meditation"),
+                ("Meditation music", "music"),
+                ("Mantra utterance timing", "mantra"),
+            ):
+                self.page.add_widget(self._button(
+                    "Set " + caption + " reminder",
+                    lambda *_args, selected=kind: self._open_wellness_reminder(selected)
+                ))
+            self.page.add_widget(self._button(
+                "Meditation music library / link", lambda *_: self.show_page("wellness_music"), False
+            ))
+            self.page.add_widget(self._button(
+                "Request a Yoga / Meditation consultation",
+                lambda *_: self.show_page("wellness_consultation")
+            ))
+            self.page.add_widget(self._label("Your scheduled practices", dp(36), "16sp", self.PURPLE))
+            self.wellness_reminders_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(6)
+            )
+            self.wellness_reminders_box.bind(
+                minimum_height=self.wellness_reminders_box.setter("height")
+            )
+            self.page.add_widget(self.wellness_reminders_box)
+            self.page.add_widget(self._button("Refresh wellness dashboard", self._wellness_refresh, False))
+            self.page.add_widget(self._button("Back to account dashboard", lambda *_: self.show_page("dashboard"), False))
+            self._wellness_refresh()
+
+        def _wellness_refresh(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Sign in to save your wellness schedule across devices.")
+                return
+            self._run_async(self.api.wellness_dashboard, self._wellness_loaded)
+
+        def _wellness_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            if not hasattr(self, "wellness_reminders_box"):
+                return
+            self.wellness_reminders_box.clear_widgets()
+            reminders = result.get("reminders", [])
+            if not reminders:
+                self.wellness_reminders_box.add_widget(self._label(
+                    "No reminders yet. Choose a practice above to create your first schedule.",
+                    dp(60), "13sp"
+                ))
+            for item in reminders:
+                days = ", ".join(str(day) for day in item.get("days", []))
+                row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(58), spacing=dp(5))
+                row.add_widget(self._label(
+                    "{} · {} · {} · {} min".format(
+                        item.get("title", item.get("kind", "Practice")),
+                        item.get("local_time", ""), days, item.get("duration_minutes", 20)
+                    ), dp(54), "12sp"
+                ))
+                row.add_widget(self._button(
+                    "Delete", lambda *_args, rid=item["id"]: self._wellness_delete(rid), False
+                ))
+                self.wellness_reminders_box.add_widget(row)
+            consultations = result.get("consultations", [])
+            if consultations:
+                self.wellness_reminders_box.add_widget(self._label(
+                    "Consultation requests: " + str(len(consultations)) +
+                    " · latest status: " + str(consultations[0].get("status", "requested")),
+                    dp(42), "12sp"
+                ))
+            self._set_status("Wellness schedule synchronized.")
+
+        def _open_wellness_reminder(self, kind):
+            self.wellness_selected_kind = kind
+            self.show_page("wellness_reminder")
+
+        def _wellness_reminder_page(self):
+            kind = getattr(self, "wellness_selected_kind", "meditation")
+            labels = {"yoga": "Yoga practice", "meditation": "Meditation session",
+                      "music": "Meditation music", "mantra": "Mantra utterance"}
+            self._add_title(labels.get(kind, "Wellness reminder"), "Set the exact time and days that suit your routine.")
+            self.wellness_title_input = self._input("Reminder name")
+            self.wellness_title_input.text = labels.get(kind, "Wellness practice")
+            self.wellness_time_input = self._input("Time in 24-hour format, e.g. 06:30")
+            self.wellness_time_input.text = "06:30"
+            self.wellness_days_input = self._input("Weekdays: 0=Mon, 1=Tue ... 6=Sun")
+            self.wellness_days_input.text = "0,1,2,3,4,5,6"
+            self.wellness_duration_input = self._input("Session duration in minutes (1–180)")
+            self.wellness_duration_input.text = "20"
+            self.wellness_timezone_input = self._input("IANA timezone, e.g. Asia/Kolkata")
+            self.wellness_timezone_input.text = "Asia/Kolkata"
+            for widget in (self.wellness_title_input, self.wellness_time_input,
+                           self.wellness_days_input, self.wellness_duration_input,
+                           self.wellness_timezone_input):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Save my reminder", self._wellness_create))
+            self.page.add_widget(self._button("Cancel", lambda *_: self.show_page("wellness_dashboard"), False))
+
+        def _wellness_create(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Please sign in to save reminders.")
+                return
+            try:
+                days = [int(value.strip()) for value in self.wellness_days_input.text.split(",") if value.strip()]
+                payload = {"kind": self.wellness_selected_kind,
+                           "title": self.wellness_title_input.text.strip(),
+                           "local_time": self.wellness_time_input.text.strip(),
+                           "timezone": self.wellness_timezone_input.text.strip(),
+                           "days": days,
+                           "duration_minutes": int(self.wellness_duration_input.text.strip()),
+                           "enabled": True}
+            except ValueError:
+                self._set_status("Check the weekday numbers and session duration.")
+                return
+            self._run_async(lambda: self.api.wellness_create_reminder(payload),
+                            lambda result, error: self._wellness_action_complete(result, error, "Reminder saved."))
+
+        def _wellness_action_complete(self, result, error, success_message):
+            if error:
+                self._set_status(str(error))
+                return
+            self._set_status(success_message)
+            self.show_page("wellness_dashboard")
+
+        def _wellness_delete(self, reminder_id):
+            if self.api and self.api.token:
+                self._run_async(lambda: self.api.wellness_delete_reminder(reminder_id),
+                                lambda result, error: self._wellness_action_complete(result, error, "Reminder deleted."))
+
+        def _wellness_music_page(self):
+            self._add_title("Meditation Music", "Save a trusted HTTPS music or ambient-audio link and open it when ready.")
+            self.wellness_music_url = self._input("Your meditation music URL (HTTPS)")
+            self.wellness_music_timezone = self._input("Your timezone, e.g. Asia/Kolkata")
+            self.wellness_music_timezone.text = "Asia/Kolkata"
+            for widget in (self.wellness_music_url, self.wellness_music_timezone):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Save music preference", self._wellness_save_music))
+            self.page.add_widget(self._button("Open meditation music", self._wellness_open_music))
+            self.page.add_widget(self._label(
+                "Playback opens your chosen provider in a browser. AstroUltra does not host or redistribute music.",
+                dp(58), "12sp"
+            ))
+            self.page.add_widget(self._button("Back to Wellness", lambda *_: self.show_page("wellness_dashboard"), False))
+            if self.api and self.api.token:
+                self._run_async(self.api.wellness_dashboard, self._wellness_music_loaded)
+
+        def _wellness_music_loaded(self, result, error):
+            if error:
+                self._set_status(str(error))
+                return
+            if hasattr(self, "wellness_music_url"):
+                self.wellness_music_url.text = result.get("music_url", "")
+                self.wellness_music_timezone.text = result.get("timezone", "Asia/Kolkata")
+
+        def _wellness_save_music(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Please sign in to save music preferences.")
+                return
+            self._run_async(lambda: self.api.wellness_save_preferences(
+                self.wellness_music_timezone.text.strip(), self.wellness_music_url.text.strip()),
+                lambda result, error: self._set_status(str(error) if error else "Meditation music preference saved."))
+
+        def _wellness_open_music(self, *_):
+            from urllib.parse import urlsplit
+            import webbrowser
+            value = self.wellness_music_url.text.strip()
+            parsed = urlsplit(value)
+            if parsed.scheme != "https" or not parsed.netloc:
+                self._set_status("Enter a valid HTTPS music link first.")
+                return
+            webbrowser.open(value)
+
+        def _wellness_consultation_page(self):
+            self._add_title("Yoga & Meditation Consultation", "Send a preferred time request. The team must confirm availability.")
+            self.wellness_topic_input = self._input("Consultation topic, e.g. beginner yoga guidance")
+            self.wellness_date_input = self._input("Preferred date: YYYY-MM-DD")
+            self.wellness_time_input = self._input("Preferred time: HH:MM (24-hour)")
+            self.wellness_consult_timezone = self._input("Timezone, e.g. Asia/Kolkata")
+            self.wellness_consult_timezone.text = "Asia/Kolkata"
+            self.wellness_notes_input = self._input("Goals or notes (optional)", multiline=True)
+            self.wellness_notes_input.height = dp(100)
+            for widget in (self.wellness_topic_input, self.wellness_date_input,
+                           self.wellness_time_input, self.wellness_consult_timezone,
+                           self.wellness_notes_input):
+                self.page.add_widget(widget)
+            self.page.add_widget(self._button("Submit consultation request", self._wellness_submit_consultation))
+            self.page.add_widget(self._button("Back to Wellness", lambda *_: self.show_page("wellness_dashboard"), False))
+
+        def _wellness_submit_consultation(self, *_):
+            if not self.api or not self.api.token:
+                self._set_status("Please sign in to request a consultation.")
+                return
+            payload = {"topic": self.wellness_topic_input.text.strip(),
+                       "preferred_date": self.wellness_date_input.text.strip(),
+                       "preferred_time": self.wellness_time_input.text.strip(),
+                       "timezone": self.wellness_consult_timezone.text.strip(),
+                       "notes": self.wellness_notes_input.text.strip()}
+            self._run_async(lambda: self.api.wellness_request_consultation(payload),
+                            lambda result, error: self._wellness_action_complete(
+                                result, error, "Consultation request saved. Await confirmation."))
+
+        def _poll_wellness_alerts(self, _dt):
+            if not self.api or not self.api.token or self._wellness_check_inflight:
+                return
+            self._wellness_check_inflight = True
+            api = self.api
+            def work():
+                try:
+                    result, error = api.wellness_due_alerts(), None
+                except Exception as exc:
+                    result, error = None, exc
+                def finish(_dt):
+                    self._wellness_check_inflight = False
+                    if error or not result:
+                        return
+                    for alert in result.get("alerts", []):
+                        message = "{} · {} minute session".format(
+                            alert.get("title", "Your wellness practice"),
+                            alert.get("duration_minutes", 20))
+                        try:
+                            from plyer import notification
+                            notification.notify(
+                                title="AstroTrinity · " + alert.get("kind", "Wellness").title(),
+                                message=message, timeout=10)
+                        except Exception:
+                            self._set_status("Reminder: " + message)
+                Clock.schedule_once(finish, 0)
+            import threading
+            threading.Thread(target=work, daemon=True).start()
 
         def _forgot_page(self):
             self._add_title("Reset your password", "We will send a recovery code if an eligible account exists.")
@@ -1258,6 +1572,7 @@ def run_android():
             ))
             self.page.add_widget(self._button("Destini Designer · FAQ training", lambda *_: self.show_page("admin_bot_training")))
             self.page.add_widget(self._button("Customer management", lambda *_: self.show_page("admin_customers")))
+            self.page.add_widget(self._button("Yoga & Meditation consultations", lambda *_: self.show_page("admin_wellness")))
             self.page.add_widget(self._button("Payment settings · Razorpay", lambda *_: self.show_page("admin_billing")))
             self.page.add_widget(self._button("Refresh payment status", self._admin_billing_status, False))
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
