@@ -67,7 +67,7 @@ jobs:
         run: |
           test -f astrotrinity.py
           test -f main.py
-          test -f android/extra_manifest.xml
+          test -f android/p4a_hook.py
           python - <<'PY'
           import configparser
           config = configparser.ConfigParser()
@@ -83,6 +83,9 @@ jobs:
           if "pyjnius" not in app.get("requirements", ""):
               raise SystemExit("Android native alarm bridge requires pyjnius")
           print("Buildozer configuration is structurally valid.")
+          import ast
+          ast.parse(open("android/p4a_hook.py", encoding="utf-8").read())
+          print("Android manifest hook syntax is valid.")
           PY
 
       - name: Install Buildozer
