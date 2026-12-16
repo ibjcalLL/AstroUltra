@@ -1,33 +1,41 @@
-# AstroUltra security baseline
+# AstroUltra security baseline and incident response
 
-## Implemented in Stage 1
-- Administrator username is configured explicitly; the former built-in default username is no longer accepted as a fallback.
-- Administrator password is required and verified using Argon2id via argon2-cffi.
-- A valid password is not sufficient: email OTP verification is also required before a session is created.
-- OTP values are generated with secrets, stored only as HMAC-SHA256 digests, expire after five minutes, and allow at most five attempts per challenge.
-- OTP resend cooldown remains 60 seconds.
-- SMTP STARTTLS uses the platform's default certificate-verifying SSL context.
-- Session tokens are cryptographically random; only SHA-256 token hashes are persisted.
-- Sessions retain the 15-minute idle timeout, eight-hour maximum lifetime, and explicit logout revocation.
-- Login failure lockout remains five failures for 15 minutes, and failed password attempts now count toward it. The counter is cleared only after successful OTP verification.
-- Authentication data directory/database permissions are restricted where the operating system supports POSIX permissions.
+## Implemented application controls
+- Administrator authentication uses Argon2id and email OTP.
+- Customer passwords use Argon2id; OTP challenges and bearer sessions are stored as digests.
+- Authentication modules enforce session expiry, revocation, lockouts and OTP attempt limits.
+- Provider credentials remain server-side.
+- Stage 20 adds response security headers, bounded request bodies, process-local IP rate limits, strict production host allowlisting and CI security scanning.
+- Android alarm receivers are explicitly non-exported; API clients require HTTPS outside localhost and reject cross-origin redirects.
 
-## Required deployment controls
-Before public launch:
-1. Put the API behind HTTPS with a correctly configured reverse proxy.
-2. Add IP/network-level rate limiting and bot protection at the edge.
-3. Use a managed secret store; never commit runtime secrets.
-4. Restrict database and backup access; encrypt backups at rest.
-5. Configure SMTP SPF, DKIM, and DMARC for reliable OTP delivery.
-6. Add monitoring and alerting for repeated login failures and unusual session activity.
-7. Test restore procedures and define a security incident/credential rotation process.
-8. Run dependency and static-analysis scans, then exercise authentication endpoints with automated tests.
+## Important limits
+No app can guarantee complete malware protection. These controls do not scan customer devices, provide endpoint antivirus, or clean a compromised host. The in-process rate limiter is secondary, process-local and not a substitute for an edge WAF or distributed limiter.
 
-## Known limitations to address in later stages
-- Login throttling is currently keyed by the submitted login name, not by IP/device, and is not a substitute for edge rate limiting.
-- OTP attempts are capped per challenge. Add aggregate OTP abuse controls and IP-based limits before public exposure.
-- There is no administrator recovery workflow, passkey support, or second administrator account management.
-- There is no customer identity system, RBAC administration, subscription entitlement enforcement, or payment authorization yet.
-- The Kivy guest interface is not yet wired to these API endpoints.
-- SQLite is suitable for an initial single-instance deployment; evaluate PostgreSQL and migrations before horizontal scaling.
-- Set ASTRO_API_HOST appropriately for the deployment topology. Binding to 0.0.0.0 is safe only behind the intended network controls.
+## Required production controls
+1. Put the API behind a managed WAF/reverse proxy with DDoS protection, bot controls, rate limits and request-size limits.
+2. Configure the proxy to overwrite forwarded-IP headers. Never trust client-supplied X-Forwarded-For.
+3. Set ASTRO_ENV=production and ASTRO_ALLOWED_HOSTS to exact API hostnames. Production startup fails closed without the allowlist.
+4. Tune ASTRO_MAX_BODY_BYTES, ASTRO_RATE_LIMIT_PER_MINUTE and ASTRO_AUTH_RATE_LIMIT_PER_MINUTE.
+5. Bind Uvicorn to a private interface behind TLS ingress; use TLS 1.2+ and HSTS.
+6. Keep credentials in a secret manager and rotate secrets immediately after suspected exposure.
+7. Run as a non-root user with least privilege, private writable data storage and restricted network access.
+8. Encrypt backups, test restores, monitor auth/webhook/provider failures, and patch dependencies promptly.
+9. Before multi-instance deployment, migrate SQLite to a managed relational DB and use a shared rate-limit store such as Redis.
+
+## CI security scanning
+The security workflow runs Gitleaks, CodeQL, pip-audit and Bandit. Bandit reports medium findings for manual triage and fails the build on high-severity findings. The current medium findings include parameterized SQL assembled only from fixed filter fragments and HTTPS-only urllib calls; review each report entry before release. GitHub's Dependency Review action additionally requires the repository Dependency Graph feature to be enabled in Settings > Security.
+
+## Malware or compromise response
+1. Isolate the affected server/runner from the network; preserve logs and forensic evidence.
+2. Disable affected credentials and revoke sessions; rotate SMTP, Razorpay and AI-provider secrets from a clean device.
+3. Rebuild from a known-good reviewed commit on a trusted CI runner. Do not restore executable files from an untrusted backup.
+4. Restore only verified data backups, patch the entry point, and validate scans before reconnecting.
+5. Notify affected users/providers/regulators where required by law and contract.
+
+## Public-launch checklist
+- [ ] WAF/DDoS, TLS ingress, host allowlist, edge rate limits and body caps configured.
+- [ ] Production secrets stored in a secret manager and rotated from any previous exposure.
+- [ ] Security scans pass and all high/critical findings are triaged.
+- [ ] Persistent data encrypted; backups and restores tested.
+- [ ] Android package built from reviewed source, signed with protected release credentials and physically tested.
+- [ ] Incident response and support ownership assigned.
