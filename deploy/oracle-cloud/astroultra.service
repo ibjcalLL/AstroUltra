@@ -1,0 +1,31 @@
+[Unit]
+Description=AstroUltra FastAPI backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=astroultra
+Group=astroultra
+WorkingDirectory=/opt/astroultra
+EnvironmentFile=/etc/astroultra/astroultra.env
+Environment=ASTROTRINITY_SERVER=1
+Environment=ASTRO_API_HOST=127.0.0.1
+Environment=PORT=8000
+ExecStart=/opt/astroultra/venv/bin/python /opt/astroultra/astrotrinity.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/astroultra
+
+[Install]
+WantedBy=multi-user.target
