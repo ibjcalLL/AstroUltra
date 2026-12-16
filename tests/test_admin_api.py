@@ -9,15 +9,15 @@ class AdminAPIClientTests(unittest.TestCase):
     def setUp(self):
         self.api = AdminAPI("https://api.example.test")
 
-    def test_login_sends_password_without_admin_username(self):
+    def test_login_requests_email_otp_without_credentials(self):
         with patch.object(self.api, "request", return_value={"challenge_id": "opaque"}) as request:
-            result = self.api.login("a-long-test-password")
+            result = self.api.login()
         self.assertEqual(result["challenge_id"], "opaque")
         request.assert_called_once_with(
             "/admin/auth/login",
-            {"password": "a-long-test-password"}
+            {},
+            method="POST"
         )
-        self.assertNotIn("login_id", request.call_args.args[1])
 
     def test_email_otp_verification_uses_challenge(self):
         with patch.object(self.api, "request", return_value={"access_token": "token"}) as request:
