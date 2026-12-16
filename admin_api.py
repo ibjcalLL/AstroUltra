@@ -1,17 +1,22 @@
-"""Private administrator API client; no administrator username is sent by the app."""
+"""Private administrator API client; identity remains server-side."""
+
 from urllib.parse import quote
 from customer_api import CustomerAPI
 
 
 class AdminAPI(CustomerAPI):
-    def login(self, password):
-        return self.request("/admin/auth/login", {"password": password})
+    def login(self):
+        # Email OTP is the sole required Admin authentication factor.
+        return self.request("/admin/auth/login", {}, method="POST")
 
     def verify_email(self, challenge_id, code):
-        return self.request("/admin/auth/verify-email", {
-            "challenge_id": challenge_id,
-            "code": code.strip()
-        })
+        return self.request(
+            "/admin/auth/verify-email",
+            {
+                "challenge_id": challenge_id,
+                "code": code.strip()
+            }
+        )
 
     def billing_status(self):
         return self.request(
@@ -84,7 +89,10 @@ class AdminAPI(CustomerAPI):
             authenticated=True
         )
 
-    def review_destini_question(self, pending_id, decision, questions=None, answers=None, category="Community reviewed", note=""):
+    def review_destini_question(
+        self, pending_id, decision, questions=None, answers=None,
+        category="Community reviewed", note=""
+    ):
         return self.request(
             "/admin/destini/pending/" + str(int(pending_id)) + "/review",
             {
@@ -98,7 +106,10 @@ class AdminAPI(CustomerAPI):
         )
 
     def destini_knowledge(self):
-        return self.request("/admin/destini/knowledge", authenticated=True)
+        return self.request(
+            "/admin/destini/knowledge",
+            authenticated=True
+        )
 
     def destini_audit(self, limit=50):
         return self.request(
@@ -115,7 +126,8 @@ class AdminAPI(CustomerAPI):
 
     def review_wellness_consultation(self, consultation_id, status):
         return self.request(
-            "/admin/wellness/consultations/" + quote(str(consultation_id), safe="") + "/review",
+            "/admin/wellness/consultations/"
+            + quote(str(consultation_id), safe="") + "/review",
             {"status": status},
             authenticated=True
         )
