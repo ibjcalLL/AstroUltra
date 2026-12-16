@@ -6,7 +6,7 @@ ANDROID_NS = "http://schemas.android.com/apk/res/android"
 RECEIVERS = (
     """<receiver xmlns:android="http://schemas.android.com/apk/res/android" android:name="org.astrotrinity.ultra.WellnessAlarmReceiver"
         android:enabled="true" android:exported="false" />""",
-    """<receiver android:name="org.astrotrinity.ultra.WellnessBootReceiver"
+    """<receiver xmlns:android="http://schemas.android.com/apk/res/android" android:name="org.astrotrinity.ultra.WellnessBootReceiver"
         android:enabled="true" android:exported="false">
         <intent-filter>
             <action android:name="android.intent.action.BOOT_COMPLETED" />
