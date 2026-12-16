@@ -15,7 +15,7 @@ requirements = python3,kivy,plyer,pyjnius
 orientation = portrait
 fullscreen = 0
 
-p4a.branch = master
+p4a.branch = v2024.01.21
 android.api = 33
 android.minapi = 23
 android.ndk = 25b

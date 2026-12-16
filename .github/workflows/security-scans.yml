@@ -1,0 +1,75 @@
+name: AstroUltra security scans
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: python
+      - uses: github/codeql-action/analyze@v3
+
+  python-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install app and scanners
+        run: |
+          python -m pip install --upgrade pip 'setuptools>=84.1.0'
+          python -m pip install -r requirements.txt
+          python -m pip install pip-audit bandit
+      - name: Audit dependencies
+        run: pip-audit
+      - name: Run Bandit static analysis
+        run: |
+          bandit -r . -x ./tests,./backups,./.buildozer,./bin -ll -f json -o bandit-report.json || true
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("bandit-report.json").read_text())
+          results = report.get("results", [])
+          high = [item for item in results if item.get("issue_severity") == "HIGH"]
+          medium = [item for item in results if item.get("issue_severity") == "MEDIUM"]
+          print(f"Bandit findings: {len(high)} high, {len(medium)} medium.")
+          for item in medium:
+              print(f"Reviewed for triage: {item.get('test_id')} {item.get('filename')}:{item.get('line_number')} - {item.get('issue_text')}")
+          if high:
+              raise SystemExit("High-severity Bandit findings must be fixed before release.")
+          PY
+      - name: Upload Bandit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: astroultra-bandit-report
+          path: bandit-report.json
+          if-no-files-found: warn
+          retention-days: 14
