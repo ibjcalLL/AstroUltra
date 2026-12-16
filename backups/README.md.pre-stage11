@@ -1,0 +1,64 @@
+# AstroUltra
+
+AstroTrinity Ultra is a cross-platform Kivy guest application with an optional FastAPI backend.
+
+## Project status
+The repository currently includes local guest numerology calculations, an administrator API, and a customer account API foundation. The Kivy guest interface is not yet connected to customer sign-in. Subscription billing, premium entitlements, and the complete commercial product experience remain future work.
+
+## Backend setup
+Install backend dependencies:
+```bash
+python -m pip install -r requirements.txt
+```
+Configure administrator credentials and SMTP as described in docs/AUTHENTICATION.md. Configure the separate ASTRO_CUSTOMER_OTP_PEPPER secret as described in docs/CUSTOMER_ACCOUNTS.md. Start the API:
+```bash
+ASTROTRINITY_SERVER=1 python astrotrinity.py
+```
+Do not expose the API publicly without HTTPS termination, network controls, and protected runtime secrets. See docs/SECURITY.md.
+
+## Platform app
+Install Kivy separately for desktop/Android development and run:
+```bash
+python astrotrinity.py
+```
+
+## Documentation
+- Administrator authentication: docs/AUTHENTICATION.md
+- Customer accounts API: docs/CUSTOMER_ACCOUNTS.md
+- Security baseline: docs/SECURITY.md
+
+## Customer profile and administration (Stage 3)
+
+Customer profile fields are available through `/customer/profile`. The super-admin API provides customer search, status management, session revocation, and a customer-management audit feed. See `docs/CUSTOMER_ACCOUNTS.md` for endpoint details. These APIs are backend foundations; the Kivy screens and delegated staff accounts are not yet implemented.
+
+
+## Customer app interface (Stage 4)
+
+The Kivy app now connects to customer registration, email verification, sign-in, profile, and logout APIs. Set `ASTRO_API_BASE_URL` to a public HTTPS API origin for deployed use. Customer access tokens remain in memory and are not persisted. See `docs/CUSTOMER_ACCOUNTS.md` for current scope and limitations.
+
+
+## Account lifecycle (Stage 5)
+
+Customer sign-in now links to password recovery and signed-in users can request permanent account deletion after confirming their current password. Password reset invalidates active sessions. See `docs/CUSTOMER_ACCOUNTS.md` for endpoint behavior and data-retention considerations.
+
+
+## Paid access foundation (Stage 6)
+
+A Razorpay-backed one-time premium access flow is available as a backend foundation: server-priced checkout orders, server-side payment verification, signed webhook intake, event deduplication, refund revocation for full refunds, and time-limited entitlements. Plans are fixed-duration passes, not auto-renewing subscriptions. See `docs/CUSTOMER_ACCOUNTS.md` for required environment configuration and production limitations.
+
+
+## Stage 7: administrator-controlled Razorpay activation
+
+The super-admin API exposes `GET /admin/billing/razorpay` and `POST /admin/billing/razorpay/activation`. The activation switch is off by default, and customer checkout is blocked until an administrator enables it after configuration checks pass. The admin status response reports whether the Key ID, API secret, webhook secret and plan prices are configured; it never returns secret values.
+
+Razorpay credentials remain backend runtime secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and must not be entered into the mobile app or committed to Git. Test/live mode is inferred from the Key ID prefix. Enabling live payments requires an explicit admin confirmation that Razorpay has approved the merchant and verified the settlement bank account. AstroUltra does not collect or store bank-account numbers, IFSC codes, internet-banking credentials, OTPs or payment-card data. The bank account is managed only in the Razorpay merchant dashboard.
+
+
+## Stage 9: in-app Razorpay payment controls
+
+The authenticated Admin Dashboard now includes a payment settings screen. It can refresh gateway readiness, enable test checkout, explicitly attest merchant and settlement-bank verification before enabling live checkout, and disable customer checkout. The UI displays only configuration-presence flags and plan readiness; it never displays provider secrets or bank details. The server remains authoritative and rejects activation when required configuration is missing. This is a control surface, not a substitute for Razorpay merchant onboarding or live payment testing.
+
+
+## Stage 10: in-app customer administration
+
+The authenticated Admin Dashboard includes customer search by email/display name, status filters, account detail review, suspend/reactivate actions, and customer-session revocation. High-impact account actions require a second confirmation inside the app. The client uses the existing super-admin-protected API; no customer passwords, OTPs, or session tokens are displayed. Suspension revokes active sessions server-side. This is an initial operational customer console, not a complete support/ticketing or privacy-request system.

@@ -38,6 +38,7 @@ import ssl
 from pathlib import Path
 from email.message import EmailMessage
 from datetime import datetime
+from destini_designer import DestiniDesigner, LANGUAGES, LANGUAGE_NAMES
 
 APP_NAME = "AstroTrinity Ultra"
 APP_VERSION = "8.0.0"
@@ -723,6 +724,8 @@ def run_android():
             self.admin_challenge_id = ""
             self.challenge_id = ""
             self.customer_email = ""
+            self.destini = DestiniDesigner(DATA_DIR / "destini_designer.db")
+            self.destini_language = "en"
             if kivy_platform not in ("android", "ios"):
                 Window.size = (430, 850)
             Window.clearcolor = self.LIGHT
@@ -747,6 +750,9 @@ def run_android():
             header_top.add_widget(Label(
                 text="[b]✦ ASTROTRINITY ULTRA[/b]", markup=True,
                 color=self.GOLD, font_size="20sp", halign="left"
+            ))
+            header_top.add_widget(self._button(
+                "DESTINI", lambda *_: self.show_page("destini"), primary=True
             ))
             header_top.add_widget(self._button(
                 "ADMIN", lambda *_: self.show_page("admin"), primary=False
@@ -778,7 +784,7 @@ def run_android():
             nav = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
             for caption, target in (
                 ("Home", "home"), ("Sign in", "login"), ("Register", "register"),
-                ("Guest tools", "guest")
+                ("Guest tools", "guest"), ("Destini", "destini")
             ):
                 nav.add_widget(self._button(caption, lambda _btn, p=target: self.show_page(p)))
             self.root_box.add_widget(nav)
@@ -867,6 +873,9 @@ def run_android():
                 self.page.add_widget(self._button(
                     "Explore guest tools", lambda *_: self.show_page("guest"), False
                 ))
+                self.page.add_widget(self._button(
+                    "Chat with Destini Designer", lambda *_: self.show_page("destini")
+                ))
                 self.page.add_widget(self._label(
                     "Account security: customer passwords and verification are handled by the secure API. "
                     "Your sign-in token stays in memory for this app session.",
@@ -900,6 +909,10 @@ def run_android():
                 self._admin_customers_page()
             elif name == "admin_customer_detail":
                 self._admin_customer_detail_page()
+            elif name == "destini":
+                self._destini_page()
+            elif name == "admin_bot_training":
+                self._admin_bot_training_page()
             elif name == "guest":
                 self._guest_page()
 
@@ -1209,10 +1222,155 @@ def run_android():
                 "Administrator identity is hidden. Your session is protected by OTP verification and expires automatically.",
                 dp(72), "13sp"
             ))
+            self.page.add_widget(self._button("Destini Designer · FAQ training", lambda *_: self.show_page("admin_bot_training")))
             self.page.add_widget(self._button("Customer management", lambda *_: self.show_page("admin_customers")))
             self.page.add_widget(self._button("Payment settings · Razorpay", lambda *_: self.show_page("admin_billing")))
             self.page.add_widget(self._button("Refresh payment status", self._admin_billing_status, False))
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
+
+        def _destini_page(self):
+            self._add_title("✦ Destini Designer", "Your multilingual astrology guide · English · বাংলা · हिन्दी")
+            language_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(6))
+            for code in LANGUAGES:
+                language_row.add_widget(self._button(
+                    LANGUAGE_NAMES[code],
+                    lambda *_args, selected=code: self._destini_set_language(selected),
+                    code == self.destini_language
+                ))
+            self.page.add_widget(language_row)
+            self.destini_question_input = self._input(
+                "Ask about astrology, horoscope, birth chart, love, career…",
+                multiline=True
+            )
+            self.destini_question_input.height = dp(88)
+            self.page.add_widget(self.destini_question_input)
+            self.page.add_widget(self._button("Ask Destini", self._destini_ask))
+            self.destini_answer_label = self._label(
+                "Namaste! Ask me an astrology question. Choose your preferred language above.",
+                dp(190), "14sp"
+            )
+            self.page.add_widget(self.destini_answer_label)
+            self.page.add_widget(self._label("Popular questions to explore", dp(32), "15sp", self.GOLD))
+            self.destini_suggestions_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(5)
+            )
+            self.destini_suggestions_box.bind(
+                minimum_height=self.destini_suggestions_box.setter("height")
+            )
+            self.page.add_widget(self.destini_suggestions_box)
+            self._destini_refresh_suggestions()
+            self.page.add_widget(self._label(
+                "Destini uses traditional astrology interpretations for reflection, not guaranteed predictions. "
+                "For health, legal or financial decisions, seek qualified professional advice.",
+                dp(72), "11sp"
+            ))
+
+        def _destini_set_language(self, language):
+            self.destini_language = language if language in LANGUAGES else "en"
+            self.show_page("destini")
+
+        def _destini_refresh_suggestions(self, suggestions=None):
+            if not hasattr(self, "destini_suggestions_box"):
+                return
+            self.destini_suggestions_box.clear_widgets()
+            items = suggestions or self.destini.suggestions(self.destini_language, 5)
+            for question in items[:5]:
+                self.destini_suggestions_box.add_widget(self._button(
+                    question,
+                    lambda *_args, value=question: self._destini_use_suggestion(value),
+                    False
+                ))
+
+        def _destini_use_suggestion(self, question):
+            self.destini_question_input.text = question
+            self._destini_ask()
+
+        def _destini_ask(self, *_):
+            question = self.destini_question_input.text.strip()
+            if not question:
+                self.destini_answer_label.text = {
+                    "en": "Please type a question first.",
+                    "bn": "প্রথমে একটি প্রশ্ন লিখুন।",
+                    "hi": "कृपया पहले अपना प्रश्न लिखें।"
+                }[self.destini_language]
+                return
+            result = self.destini.answer(question, self.destini_language)
+            prefix = "✦ " + result.get("category", "Destini Designer") + "\n\n" if result.get("matched") else "✦ Destini Designer\n\n"
+            self.destini_answer_label.text = prefix + result["answer"]
+            self._destini_refresh_suggestions(result.get("suggestions"))
+
+        def _admin_bot_training_page(self):
+            self._add_title("Destini Designer · Training", "Review unanswered questions and approve new multilingual FAQs.")
+            pending = self.destini.pending_questions(30)
+            self.page.add_widget(self._label(
+                str(len(pending)) + " unanswered question(s) awaiting review on this device.",
+                dp(42), "13sp", self.PURPLE
+            ))
+            self.destini_pending_box = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(5)
+            )
+            self.destini_pending_box.bind(
+                minimum_height=self.destini_pending_box.setter("height")
+            )
+            for item in pending:
+                self.destini_pending_box.add_widget(self._button(
+                    "[" + item["language"].upper() + "] " + item["question"],
+                    lambda *_args, row=item: self._destini_select_pending(row),
+                    False
+                ))
+            self.page.add_widget(self.destini_pending_box)
+            self.page.add_widget(self._label("Question in all three languages", dp(34), "14sp", self.GOLD))
+            self.destini_train_q_en = self._input("Question · English")
+            self.destini_train_q_bn = self._input("প্রশ্ন · বাংলা")
+            self.destini_train_q_hi = self._input("प्रश्न · हिन्दी")
+            self.page.add_widget(self.destini_train_q_en)
+            self.page.add_widget(self.destini_train_q_bn)
+            self.page.add_widget(self.destini_train_q_hi)
+            self.page.add_widget(self._label("Approved answer in all three languages", dp(34), "14sp", self.GOLD))
+            self.destini_train_a_en = self._input("Answer · English", multiline=True)
+            self.destini_train_a_bn = self._input("উত্তর · বাংলা", multiline=True)
+            self.destini_train_a_hi = self._input("उत्तर · हिन्दी", multiline=True)
+            for field in (self.destini_train_a_en, self.destini_train_a_bn, self.destini_train_a_hi):
+                field.height = dp(100)
+                self.page.add_widget(field)
+            self.destini_pending_selected_id = None
+            self.page.add_widget(self._button("Approve and add to Destini knowledge", self._destini_save_training))
+            self.page.add_widget(self._button("Back to Admin Dashboard", lambda *_: self.show_page("admin_dashboard"), False))
+            self.page.add_widget(self._label(
+                "Training is manual: unanswered questions are suggestions, not trusted facts. Review the source and write all three answers before approval. Entries are stored locally on this device for now.",
+                dp(80), "11sp"
+            ))
+
+        def _destini_select_pending(self, item):
+            self.destini_pending_selected_id = item["id"]
+            if item["language"] == "bn":
+                self.destini_train_q_bn.text = item["question"]
+            elif item["language"] == "hi":
+                self.destini_train_q_hi.text = item["question"]
+            else:
+                self.destini_train_q_en.text = item["question"]
+            self._set_status("Pending question selected. Complete all language versions and answers before approval.")
+
+        def _destini_save_training(self, *_):
+            questions = {
+                "en": self.destini_train_q_en.text,
+                "bn": self.destini_train_q_bn.text,
+                "hi": self.destini_train_q_hi.text
+            }
+            answers = {
+                "en": self.destini_train_a_en.text,
+                "bn": self.destini_train_a_bn.text,
+                "hi": self.destini_train_a_hi.text
+            }
+            try:
+                self.destini.add_custom_faq(
+                    questions, answers, self.destini_pending_selected_id
+                )
+            except ValueError as exc:
+                self._set_status(str(exc))
+                return
+            self._set_status("Approved FAQ added to Destini Designer.")
+            self.show_page("admin_bot_training")
 
         def _admin_customers_page(self):
             self._add_title("Customer management", "Search accounts and manage access securely.")
