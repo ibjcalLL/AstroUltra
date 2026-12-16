@@ -159,6 +159,13 @@ def send_email_otp(code):
     message["Subject"] = "AstroTrinity Ultra Admin verification"
     message["From"] = required_env("ASTRO_SMTP_FROM")
     message["To"] = admin_email()
+    recipients = [admin_email()]
+    recovery_email = os.getenv("ASTRO_ADMIN_RECOVERY_EMAIL", "").strip()
+    if recovery_email:
+        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", recovery_email):
+            raise RuntimeError("Invalid ASTRO_ADMIN_RECOVERY_EMAIL setting.")
+        message["Cc"] = recovery_email
+        recipients.append(recovery_email)
 
     message.set_content(
         "Your AstroTrinity Ultra Admin email verification code is: "
@@ -177,7 +184,7 @@ def send_email_otp(code):
         smtp.starttls(context=ssl.create_default_context())
         smtp.ehlo()
         smtp.login(username, password)
-        smtp.send_message(message)
+        smtp.send_message(message, to_addrs=recipients)
 
 
 # =========================================================
