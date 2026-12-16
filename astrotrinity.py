@@ -822,7 +822,6 @@ def run_android():
             remedy_footer.add_widget(mantra_footer)
             self.root_box.add_widget(remedy_footer)
             self._wellness_check_inflight = False
-            Clock.schedule_interval(self._poll_wellness_alerts, 30)
             self.show_page("home")
             return self.root_box
 
@@ -1142,8 +1141,12 @@ def run_android():
         def _wellness_dashboard_page(self):
             self._add_title("Wellness & Meditation", "Build a calmer routine with reminders you control.")
             self.page.add_widget(self._label(
-                "Choose a practice, set your own time and weekdays, and receive an alert while the app is active.",
-                dp(66), "13sp"
+                "Choose your practice time and weekdays. Android can schedule local reminders outside the app; exact delivery depends on Android alarm and notification permissions.",
+                dp(76), "13sp"
+            ))
+            self.page.add_widget(self._button(
+                "Enable Android background reminders",
+                self._enable_native_wellness_alerts, False
             ))
             for caption, kind in (
                 ("Yoga practice", "yoga"),
@@ -1188,6 +1191,12 @@ def run_android():
                 return
             self.wellness_reminders_box.clear_widgets()
             reminders = result.get("reminders", [])
+            alarm_status = {}
+            try:
+                from android_alarm import sync_reminders
+                alarm_status = sync_reminders(reminders)
+            except Exception:
+                logger.exception("Native wellness alarm synchronization failed")
             if not reminders:
                 self.wellness_reminders_box.add_widget(self._label(
                     "No reminders yet. Choose a practice above to create your first schedule.",
@@ -1213,7 +1222,22 @@ def run_android():
                     " · latest status: " + str(consultations[0].get("status", "requested")),
                     dp(42), "12sp"
                 ))
-            self._set_status("Wellness schedule synchronized.")
+            self._set_status(alarm_status.get("message", "Wellness schedule synchronized."))
+
+        def _enable_native_wellness_alerts(self, *_):
+            try:
+                from android_alarm import request_notification_permission, request_exact_alarm_access
+                notification_result = request_notification_permission()
+                exact_result = request_exact_alarm_access()
+                if not notification_result.get("supported"):
+                    self._set_status("Android background reminders are available only in the Android app.")
+                elif exact_result.get("granted"):
+                    self._set_status("Reminder permissions are ready. Your saved schedule will be synchronized.")
+                    self._wellness_refresh()
+                else:
+                    self._set_status("Allow exact alarms in Android Settings. AstroUltra will use an inexact fallback until then.")
+            except Exception as exc:
+                self._set_status("Could not open Android reminder settings: " + str(exc))
 
         def _open_wellness_reminder(self, kind):
             self.wellness_selected_kind = kind
@@ -1452,6 +1476,11 @@ def run_android():
                 if error:
                     self._set_status(str(error))
                     return
+                try:
+                    from android_alarm import clear_reminders
+                    clear_reminders()
+                except Exception:
+                    logger.exception("Could not clear local Android wellness alarms after account deletion")
                 self.api = None
                 self.customer_email = ""
                 self.show_page("home")

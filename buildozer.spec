@@ -1,12 +1,26 @@
-p4a.branch = master
+[buildozer]
+warn_on_root = 0
 
+[app]
+
+title = AstroTrinity Ultra
+package.name = astroultra
+package.domain = org.astrotrinity
+source.dir = .
+source.include_exts = py,kv,png,jpg,atlas,xml
+source.exclude_dirs = .git,.buildozer,bin,backups,tests,docs,.github
+
+version = 8.0.0
+requirements = python3,kivy,plyer,pyjnius
+orientation = portrait
+fullscreen = 0
+
+p4a.branch = master
 android.api = 33
 android.minapi = 23
 android.ndk = 25b
-
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
-
-requirements = python3,kivy,plyer
-
-android.permissions = INTERNET, POST_NOTIFICATIONS
+android.permissions = INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, SCHEDULE_EXACT_ALARM
+android.add_src = android/src/main/java
+android.extra_manifest_application_arguments = android/extra_manifest.xml
