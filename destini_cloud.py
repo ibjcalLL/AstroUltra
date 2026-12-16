@@ -291,6 +291,36 @@ def create_destini_customer_router(validate_customer_session):
                     )
         return {"conversation_id": conversation_id, "answer": answer, "language": data.language}
 
+    @router.get("/export")
+    def export_customer_data(authorization: str = Header(default="")):
+        """Return a portable JSON export of this customer's Destini data."""
+        _, customer = validate_customer_session(authorization)
+        customer_id = int(customer["customer_id"])
+        with _db() as db:
+            conversations = db.execute(
+                """SELECT id, title, created, updated FROM destini_conversations
+                   WHERE customer_id=? ORDER BY created""",
+                (customer_id,)
+            ).fetchall()
+            messages = db.execute(
+                """SELECT conversation_id, role, language, content, created
+                   FROM destini_messages WHERE customer_id=? ORDER BY id""",
+                (customer_id,)
+            ).fetchall()
+            pending = db.execute(
+                """SELECT question, language, status, created, reviewed, review_note
+                   FROM destini_pending WHERE customer_id=? ORDER BY created""",
+                (customer_id,)
+            ).fetchall()
+        return {
+            "format": "astro-ultra-destini-export-v1",
+            "exported_at": int(time.time()),
+            "customer_id": customer_id,
+            "conversations": [dict(row) for row in conversations],
+            "messages": [dict(row) for row in messages],
+            "submitted_questions": [dict(row) for row in pending],
+        }
+
     @router.get("/conversations")
     def conversations(authorization: str = Header(default="")):
         _, customer = validate_customer_session(authorization)

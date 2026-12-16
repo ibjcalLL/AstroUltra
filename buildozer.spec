@@ -7,6 +7,6 @@ android.ndk = 25b
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
 
-requirements = python3,kivy
+requirements = python3,kivy,plyer
 
-android.permissions = INTERNET
+android.permissions = INTERNET, POST_NOTIFICATIONS

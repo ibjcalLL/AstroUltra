@@ -83,6 +83,15 @@ Configure the AI provider only on the backend:
 - `DESTINI_LLM_BASE_URL`: optional HTTPS OpenAI-compatible chat-completions endpoint; defaults to the OpenAI API endpoint.
 - `DESTINI_DB_PATH`: optional path for the shared Destini SQLite database; defaults to `ASTRO_DATA_DIR/destini_cloud.db`.
 
-Until the provider key and model are configured, cloud chat returns a clear service-unavailable response. Guest mode continues to use the built-in local FAQ. The administrator can review the shared unanswered-question queue under Admin Dashboard → Destini Designer · FAQ training, approve a multilingual FAQ or reject the submission. Only approved entries are added to shared knowledge. Per-customer chat history can be deleted, and account deletion purges that customer's Destini conversations and pending questions. Deploy the API and shared database on persistent protected storage; do not use per-instance ephemeral storage if customers need cross-device synchronization.
+Until the provider key and model are configured, cloud chat returns a clear service-unavailable response. Guest mode continues to use the built-in local FAQ. The administrator can review the shared unanswered-question queue under Admin Dashboard → Destini Designer · FAQ training, approve a multilingual FAQ or reject the submission. Only approved entries are added to shared knowledge. Customers can export their Destini conversations and submitted questions as JSON, delete individual conversations, and request account deletion; account deletion purges that customer's Destini conversations and pending questions. Deploy the API and shared database on persistent protected storage; do not use per-instance ephemeral storage if customers need cross-device synchronization.
 
 The app now keeps **Yantra Remedy** and **Mantra Remedy** shortcuts in distinct colors in the global header and footer on every screen. These pages describe traditional practices without promising guaranteed outcomes or replacing professional care.
+
+
+## Wellness, Yoga and Meditation Dashboard
+
+Signed-in customers can create personal Yoga, meditation, meditation-music and mantra timing reminders. Each reminder stores the customer's chosen 24-hour time, IANA timezone, weekdays and session duration. The wellness dashboard synchronizes schedules through the authenticated backend and supports reminder deletion. The app checks due reminders while it is running in the foreground; Android notification delivery depends on OS notification permission and device power settings. This first release does not claim guaranteed background alarms when the app is force-stopped.
+
+Customers can save an HTTPS meditation-music link and open it through their selected provider; AstroUltra does not host or redistribute music. Customers can also submit a preferred Yoga or meditation consultation date/time. Requests are stored as pending; the Admin dashboard provides a review queue to confirm or decline availability. Submitting a request is not a confirmed appointment.
+
+Wellness data is stored in the backend database configured by `WELLNESS_DB_PATH` (defaults to `ASTRO_DATA_DIR/wellness.db`) and is purged when the customer deletes their account. Use persistent shared storage for multi-instance deployments.

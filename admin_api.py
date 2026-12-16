@@ -105,3 +105,17 @@ class AdminAPI(CustomerAPI):
             "/admin/destini/audit?limit=" + str(max(1, min(int(limit), 200))),
             authenticated=True
         )
+
+    def wellness_consultations(self, status="requested", limit=50):
+        return self.request(
+            "/admin/wellness/consultations?status=" + quote(status, safe="")
+            + "&limit=" + str(max(1, min(int(limit), 100))),
+            authenticated=True
+        )
+
+    def review_wellness_consultation(self, consultation_id, status):
+        return self.request(
+            "/admin/wellness/consultations/" + quote(str(consultation_id), safe="") + "/review",
+            {"status": status},
+            authenticated=True
+        )

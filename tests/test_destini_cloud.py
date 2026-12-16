@@ -24,6 +24,7 @@ class DestiniCloudTests(unittest.TestCase):
         self.admin_router = destini_cloud.create_destini_admin_router(lambda token: None)
         self.chat = next(r.endpoint for r in self.customer_router.routes if r.path == "/destini/chat")
         self.conversations = next(r.endpoint for r in self.customer_router.routes if r.path == "/destini/conversations")
+        self.export = next(r.endpoint for r in self.customer_router.routes if r.path == "/destini/export")
         self.conversation = next(r.endpoint for r in self.customer_router.routes if r.path == "/destini/conversations/{conversation_id}")
         self.delete_conversation = next(r.endpoint for r in self.customer_router.routes if r.path.endswith("/{conversation_id}") and r.methods == {"DELETE"})
         self.pending = next(r.endpoint for r in self.admin_router.routes if r.path == "/admin/destini/pending")
@@ -50,6 +51,27 @@ class DestiniCloudTests(unittest.TestCase):
         self.assertEqual(len(restored["messages"]), 2)
         self.assertEqual(restored["messages"][0]["role"], "user")
         self.assertEqual(restored["messages"][1]["role"], "assistant")
+
+    def test_customer_can_export_only_their_destini_data(self):
+        with patch.object(destini_cloud, "_call_llm", return_value="Exportable answer"):
+            self.chat(
+                destini_cloud.ChatRequest(message="Please export my astrology question"),
+                "Bearer customer"
+            )
+        exported = self.export("Bearer customer")
+        self.assertEqual(exported["format"], "astro-ultra-destini-export-v1")
+        self.assertEqual(exported["customer_id"], 7)
+        self.assertEqual(len(exported["conversations"]), 1)
+        self.assertEqual(len(exported["messages"]), 2)
+        self.assertEqual(exported["messages"][0]["content"], "Please export my astrology question")
+
+        other_router = destini_cloud.create_destini_customer_router(
+            lambda token: ("another-hash", {"customer_id": 8})
+        )
+        other_export = next(r.endpoint for r in other_router.routes if r.path == "/destini/export")
+        other_data = other_export("Bearer other")
+        self.assertEqual(other_data["conversations"], [])
+        self.assertEqual(other_data["messages"], [])
 
     def test_conversations_are_scoped_to_the_authenticated_customer(self):
         with patch.object(destini_cloud, "_call_llm", return_value="Answer"):

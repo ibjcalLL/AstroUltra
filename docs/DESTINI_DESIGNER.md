@@ -25,6 +25,7 @@ Use persistent storage and a single shared database or a properly shared databas
 - `GET /destini/conversations`: list the signed-in customer's recent conversations.
 - `GET /destini/conversations/{conversation_id}`: restore a conversation owned by the signed-in customer.
 - `DELETE /destini/conversations/{conversation_id}`: delete one conversation and its messages.
+- `GET /destini/export`: download a portable JSON export of the signed-in customer's conversations, messages and submitted moderation questions.
 
 The server scopes every conversation lookup and deletion to the authenticated customer. Requests are bounded to 4,000 characters, context is limited to recent turns, and chat requests are rate-limited per customer. Guest users can still access the local curated FAQ mode; cloud AI requires a verified signed-in account.
 
@@ -42,7 +43,7 @@ Approval requires a question and answer in all three supported languages. The ap
 
 Conversation messages are stored on the backend and sent to the configured AI provider to generate replies. Choose a provider and account configuration whose data handling terms meet your privacy requirements; tell customers this in the product privacy notice before launch. Never send passwords, OTPs, bank details, card data or government identity numbers to Destini. Do not ask customers to provide such information in chat.
 
-Customer account deletion also purges that customer's Destini messages, conversations, pending prompts and rate-limit rows. Customers can delete individual conversations. Protect the shared database with restricted file permissions, encrypted disks/backups, access controls, monitoring and a tested retention/backup policy. For production multi-instance scale, use a managed database rather than local ephemeral storage.
+Customer account deletion also purges that customer's Destini messages, conversations, pending prompts and rate-limit rows. Customers can export their Destini conversation history and submitted questions as JSON, or delete individual conversations. Protect the shared database with restricted file permissions, encrypted disks/backups, access controls, monitoring and a tested retention/backup policy. For production multi-instance scale, use a managed database rather than local ephemeral storage.
 
 ## Safety
 
