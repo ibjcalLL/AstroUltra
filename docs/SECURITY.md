@@ -1,7 +1,7 @@
 # AstroUltra security baseline and incident response
 
 ## Implemented application controls
-- Administrator authentication uses Argon2id and email OTP.
+- Administrator authentication uses passwordless email OTP with single-use challenges, expiry, resend throttling, attempt limits and temporary lockouts.
 - Customer passwords use Argon2id; OTP challenges and bearer sessions are stored as digests.
 - Authentication modules enforce session expiry, revocation, lockouts and OTP attempt limits.
 - Provider credentials remain server-side.
