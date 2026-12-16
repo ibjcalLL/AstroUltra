@@ -59,3 +59,8 @@ The Android entry point is `main.py`; Buildozer settings are in `buildozer.spec`
 ## Release status
 
 Feature work is maintained on draft pull requests and is not automatically merged into `main`. The current release-readiness branch consolidates documentation/configuration and repairs the Android build workflow; it does not certify live SMTP, Razorpay, AI-provider, Android device or production deployment behavior. Before public launch, complete every applicable item in [the release checklist](docs/DEPLOYMENT.md#release-checklist).
+
+
+## Premium product experience
+
+Stage 22 introduces a cosmic-luxury visual system, persistent five-destination navigation, customer discovery and personal dashboards, and a grouped administrator command centre. See [Product Experience](docs/PRODUCT_EXPERIENCE.md) for the design system, conversion principles and remaining release gates.

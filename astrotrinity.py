@@ -741,11 +741,11 @@ def run_android():
         ) from exc
 
     class AstroTrinityApp(App):
-        NAVY = (0.055, 0.075, 0.16, 1)
-        PURPLE = (0.34, 0.22, 0.72, 1)
-        GOLD = (0.93, 0.72, 0.32, 1)
-        LIGHT = (0.94, 0.95, 0.99, 1)
-        INK = (0.12, 0.14, 0.22, 1)
+        NAVY = (0.045, 0.055, 0.15, 1)
+        PURPLE = (0.39, 0.27, 0.82, 1)
+        GOLD = (0.98, 0.77, 0.34, 1)
+        LIGHT = (0.955, 0.955, 0.985, 1)
+        INK = (0.10, 0.12, 0.22, 1)
 
         def build(self):
             self.title = APP_NAME
@@ -780,7 +780,7 @@ def run_android():
                 spacing=dp(8)
             )
             header_top.add_widget(Label(
-                text="[b]✦ ASTROTRINITY ULTRA[/b]", markup=True,
+                text="[b]✦ ASTROULTRA[/b]", markup=True,
                 color=self.GOLD, font_size="20sp", halign="left"
             ))
             header_top.add_widget(self._button(
@@ -826,10 +826,17 @@ def run_android():
 
             nav = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(6))
             for caption, target in (
-                ("Home", "home"), ("Sign in", "login"), ("Register", "register"),
-                ("Guest tools", "guest"), ("Destini", "destini")
+                ("⌂ Home", "home"), ("✧ Explore", "discover"),
+                ("◉ My Space", "dashboard"),
+                ("☾ Destini", "destini"), ("◎ Profile", "profile")
             ):
-                nav.add_widget(self._button(caption, lambda _btn, p=target: self.show_page(p)))
+                nav.add_widget(self._button(
+                    caption,
+                    lambda _btn, p=target: self.show_page(
+                        "login" if p in ("dashboard", "profile") and not (self.api and self.api.token) else p
+                    ),
+                    p in ("discover", "destini")
+                ))
             self.root_box.add_widget(nav)
             remedy_footer = BoxLayout(
                 orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8)
@@ -868,15 +875,62 @@ def run_android():
             return field
 
         def _button(self, caption, callback, primary=True):
+            from kivy.graphics import Color, RoundedRectangle
             button = Button(
-                text=caption, size_hint_y=None, height=dp(48),
-                background_normal="", background_color=(
-                    self.PURPLE if primary else self.NAVY
-                ),
-                color=(1, 1, 1, 1), bold=True
+                text=caption, size_hint_y=None, height=dp(50),
+                background_normal="", background_color=(0, 0, 0, 0),
+                color=((1, 1, 1, 1) if primary else self.NAVY),
+                bold=True, font_size="13sp"
+            )
+            fill = self.PURPLE if primary else (0.91, 0.89, 0.99, 1)
+            with button.canvas.before:
+                Color(*fill)
+                button._rounded_bg = RoundedRectangle(
+                    pos=button.pos, size=button.size, radius=[dp(14)]
+                )
+            button.bind(
+                pos=lambda widget, _value: setattr(widget._rounded_bg, "pos", widget.pos),
+                size=lambda widget, _value: setattr(widget._rounded_bg, "size", widget.size)
             )
             button.bind(on_release=callback)
             return button
+
+        def _panel(self, background=(1, 1, 1, 1), padding_value=14):
+            from kivy.graphics import Color, RoundedRectangle
+            panel = BoxLayout(
+                orientation="vertical", size_hint_y=None, spacing=dp(8),
+                padding=dp(padding_value)
+            )
+            panel.bind(minimum_height=panel.setter("height"))
+            with panel.canvas.before:
+                Color(*background)
+                panel._rounded_bg = RoundedRectangle(
+                    pos=panel.pos, size=panel.size, radius=[dp(18)]
+                )
+            panel.bind(
+                pos=lambda widget, _value: setattr(widget._rounded_bg, "pos", widget.pos),
+                size=lambda widget, _value: setattr(widget._rounded_bg, "size", widget.size)
+            )
+            return panel
+
+        def _section_heading(self, caption):
+            self.page.add_widget(self._label(
+                "[b]" + caption + "[/b]", dp(36), "16sp", self.NAVY, True
+            ))
+
+        def _feature_tile(self, title, description, target, accent=True):
+            tile = self._panel(
+                (0.97, 0.96, 1, 1) if accent else (1, 1, 1, 1), 12
+            )
+            tile.add_widget(self._label(
+                "[b]" + title + "[/b]", dp(30), "15sp",
+                self.PURPLE if accent else self.NAVY, True
+            ))
+            tile.add_widget(self._label(description, dp(42), "12sp"))
+            tile.add_widget(self._button(
+                "Open " + title, lambda *_: self.show_page(target), accent
+            ))
+            self.page.add_widget(tile)
 
         def _add_title(self, title, subtitle=""):
             self.page.add_widget(self._label(
@@ -910,37 +964,32 @@ def run_android():
         def show_page(self, name):
             self.page.clear_widgets()
             if name == "home":
-                self._add_title("Welcome to AstroTrinity", "Discover your numbers, explore your profile, and access your account.")
-                self.page.add_widget(self._label(
-                    "[b]A universe of self-discovery[/b]\n\n"
-                    "Start with free numerology tools, or create an account "
-                    "to access your personal dashboard.",
-                    dp(115), "16sp", self.INK, True
+                self._add_title("AstroUltra", "A richer universe of traditional wisdom and personal discovery.")
+                hero = self._panel((0.08, 0.09, 0.23, 1), 16)
+                hero.add_widget(self._label("[b]✦ DISCOVER YOUR COSMIC STORY[/b]", dp(34), "14sp", self.GOLD, True))
+                hero.add_widget(self._label(
+                    "Astrology · KP · Numerology · Palmistry",
+                    dp(36), "18sp", (1, 1, 1, 1)
                 ))
-                self.page.add_widget(self._button(
-                    "Open my dashboard" if self.api and self.api.token else "Sign in to your account",
+                hero.add_widget(self._label(
+                    "Explore multiple traditions, compare methods and keep your journey in one place.",
+                    dp(48), "12sp", (0.9, 0.91, 1, 1)
+                ))
+                hero.add_widget(self._button(
+                    "Open my personal space",
                     lambda *_: self.show_page("dashboard" if self.api and self.api.token else "login")
                 ))
-                self.page.add_widget(self._button(
-                    "Create a free account", lambda *_: self.show_page("register"), False
-                ))
-                self.page.add_widget(self._button(
-                    "Explore guest tools", lambda *_: self.show_page("guest"), False
-                ))
-                self.page.add_widget(self._button(
-                    "Chat with Destini Designer", lambda *_: self.show_page("destini")
-                ))
-                self.page.add_widget(self._button(
-                    "Explore your Curiosity", lambda *_: self.show_page("folk_explorer"), False
-                ))
-                self.page.add_widget(self._button(
-                    "All-in-One Comparative Predictions",
-                    lambda *_: self.show_page("comparative_prediction" if self.api and self.api.token else "login")
-                ))
+                self.page.add_widget(hero)
+                self._section_heading("Start exploring")
+                self._feature_tile("Comparative Predictions", "Explore astrology, KP, numerology and palmistry together.", "comparative_prediction" if self.api and self.api.token else "login")
+                self._feature_tile("Destini Designer", "A multilingual conversational companion.", "destini", False)
+                self._feature_tile("Free Numerology", "Try name and life-path calculations.", "guest")
+                self._feature_tile("Wellness Studio", "Yoga, meditation and mindful routines.", "wellness_dashboard", False)
+                self.page.add_widget(self._button("Create a free account", lambda *_: self.show_page("register")))
+                self.page.add_widget(self._button("Explore all features", lambda *_: self.show_page("discover"), False))
                 self.page.add_widget(self._label(
-                    "Account security: customer passwords and verification are handled by the secure API. "
-                    "Your sign-in token stays in memory for this app session.",
-                    dp(90), "12sp"
+                    "Traditional and reflective guidance only. No result is a guaranteed prediction or substitute for professional advice.",
+                    dp(58), "11sp"
                 ))
             elif name == "login":
                 self._login_page()
@@ -956,6 +1005,8 @@ def run_android():
                 self._delete_page()
             elif name == "dashboard":
                 self._dashboard_page()
+            elif name == "discover":
+                self._discovery_page()
             elif name == "profile":
                 self._profile_page()
             elif name == "folk_explorer":
@@ -1198,28 +1249,74 @@ def run_android():
             ))
 
         def _dashboard_page(self):
-            self._add_title("Your dashboard", "A calm space for your personal journey.")
-            self.page.add_widget(self._label(
-                "Welcome, " + (self.customer_email or "member"),
-                dp(58), "17sp", self.PURPLE
+            self._add_title("Your cosmic dashboard", "One personal space for insight, learning and wellbeing.")
+            hero = self._panel((0.08, 0.09, 0.23, 1), 16)
+            hero.add_widget(self._label(
+                "[b]✦ YOUR JOURNEY, YOUR UNIVERSE[/b]", dp(30), "13sp", self.GOLD, True
             ))
-            self.page.add_widget(self._button("My profile", lambda *_: self.show_page("profile")))
-            self.page.add_widget(self._button("Wellness & Meditation", lambda *_: self.show_page("wellness_dashboard")))
-            self.page.add_widget(self._button(
-                "All-in-One Comparative Predictions",
-                lambda *_: self.show_page("comparative_prediction")
+            hero.add_widget(self._label(
+                "Welcome back, " + (self.customer_email or "member"),
+                dp(42), "19sp", (1, 1, 1, 1)
             ))
-            self.page.add_widget(self._button(
-                "Explore your Curiosity", lambda *_: self.show_page("folk_explorer")
+            hero.add_widget(self._label(
+                "Explore traditional systems with transparent methods and a clear personal workspace.",
+                dp(48), "12sp", (0.88, 0.89, 1, 1)
             ))
-            self.page.add_widget(self._button("Free numerology tools", lambda *_: self.show_page("guest"), False))
-            self.page.add_widget(self._label(
-                "Your account is connected. Personal reports, saved readings, astrology modules, "
-                "and subscription features will be introduced in later stages.",
-                dp(105), "13sp"
-            ))
+            hero.add_widget(self._button("Explore all features", lambda *_: self.show_page("discover")))
+            self.page.add_widget(hero)
+            self._section_heading("Your quick access")
+            self._feature_tile(
+                "Comparative Reading",
+                "Compare six astrology frameworks, KP layers, numerology and palmistry.",
+                "comparative_prediction"
+            )
+            self._feature_tile(
+                "Destini Designer",
+                "Ask in English, বাংলা or हिन्दी and explore guided questions.",
+                "destini", False
+            )
+            self._feature_tile(
+                "Wellness Studio",
+                "Yoga, meditation, reminders, music and consultation requests.",
+                "wellness_dashboard"
+            )
+            self._feature_tile(
+                "Explore Library",
+                "Browse the offline curiosity collection.",
+                "folk_explorer", False
+            )
+            self.page.add_widget(self._button("My profile & account", lambda *_: self.show_page("profile"), False))
+            self.page.add_widget(self._button("Discover every feature", lambda *_: self.show_page("discover")))
             self.page.add_widget(self._button("Delete my account", lambda *_: self.show_page("delete"), False))
             self.page.add_widget(self._button("Sign out", self._do_logout, False))
+
+        def _discovery_page(self):
+            self._add_title("Explore AstroUltra", "Choose a path. Return whenever you need.")
+            self._feature_tile(
+                "Astrology & KP", "Multi-method chart comparison and one-second time sensitivity.",
+                "comparative_prediction"
+            )
+            self._feature_tile(
+                "Numerology", "Name and birth-date number systems, including Lo Shu.",
+                "guest", False
+            )
+            self._feature_tile(
+                "Palmistry", "Traditional hand-shape, mount and line observations inside comparative readings.",
+                "comparative_prediction"
+            )
+            self._feature_tile(
+                "Destini Designer", "Conversational guidance in three supported languages.",
+                "destini", False
+            )
+            self._feature_tile(
+                "Yantra & Mantra Remedies", "Explore traditional remedy content with context and care.",
+                "yantra_remedy"
+            )
+            self._feature_tile(
+                "Yoga & Meditation", "Build routines and request a consultation.",
+                "wellness_dashboard", False
+            )
+            self.page.add_widget(self._button("Back to my dashboard", lambda *_: self.show_page("dashboard"), False))
 
 
 
@@ -1871,15 +1968,19 @@ def run_android():
             self._run_async(lambda: self.admin_api.verify_email(self.admin_challenge_id, code), complete)
 
         def _admin_dashboard_page(self):
-            self._add_title("Admin Dashboard", "Secure administrator workspace.")
-            self.page.add_widget(self._label(
-                "Administrator identity is hidden. Your session is protected by OTP verification and expires automatically.",
-                dp(72), "13sp"
+            self._add_title("Command centre", "Private operations workspace · protected administrator session.")
+            secure = self._panel((0.08, 0.09, 0.23, 1), 14)
+            secure.add_widget(self._label("[b]SECURE ADMIN SESSION[/b]", dp(30), "13sp", self.GOLD, True))
+            secure.add_widget(self._label(
+                "Administrator identity remains hidden. Email OTP verification and automatic session expiry are enforced.",
+                dp(54), "12sp", (0.9, 0.91, 1, 1)
             ))
-            self.page.add_widget(self._button("Destini Designer · FAQ training", lambda *_: self.show_page("admin_bot_training")))
-            self.page.add_widget(self._button("Customer management", lambda *_: self.show_page("admin_customers")))
-            self.page.add_widget(self._button("Yoga & Meditation consultations", lambda *_: self.show_page("admin_wellness")))
-            self.page.add_widget(self._button("Payment settings · Razorpay", lambda *_: self.show_page("admin_billing")))
+            self.page.add_widget(secure)
+            self._section_heading("Operations")
+            self._feature_tile("Customer management", "Review accounts, status and access.", "admin_customers")
+            self._feature_tile("Payments & plans", "Review Razorpay configuration and checkout controls.", "admin_billing", False)
+            self._feature_tile("Destini content studio", "Moderate FAQs and manage assistant knowledge.", "admin_bot_training")
+            self._feature_tile("Consultation desk", "Review wellness consultation requests.", "admin_wellness", False)
             self.page.add_widget(self._button("Refresh payment status", self._admin_billing_status, False))
             self.page.add_widget(self._button("Sign out of Admin", self._admin_logout, False))
 
