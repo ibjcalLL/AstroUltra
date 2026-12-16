@@ -40,7 +40,8 @@ class AdminOTPTests(unittest.TestCase):
 
     def test_wrong_code_does_not_authenticate(self):
         challenge_id = astrotrinity.create_otp("email")
-        self.assertFalse(astrotrinity.verify_otp(challenge_id, "email", "000000"))
+        wrong_code = "000000" if self.delivered["code"] != "000000" else "000001"
+        self.assertFalse(astrotrinity.verify_otp(challenge_id, "email", wrong_code))
         self.assertTrue(
             astrotrinity.verify_otp(
                 challenge_id, "email", self.delivered["code"]
