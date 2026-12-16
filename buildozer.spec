@@ -23,4 +23,4 @@ android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
 android.permissions = INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, SCHEDULE_EXACT_ALARM
 android.add_src = android/src/main/java
-android.extra_manifest_application_arguments = android/extra_manifest.xml
+p4a.hook = android/p4a_hook.py
