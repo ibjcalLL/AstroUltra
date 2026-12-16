@@ -126,6 +126,32 @@ class CustomerAPI:
             authenticated=True
         )
 
+    def billing_plans(self):
+        return self.request("/billing/plans")
+
+    def create_checkout(self, plan_id, request_id):
+        return self.request(
+            "/billing/checkout",
+            {"plan_id": plan_id, "request_id": request_id},
+            authenticated=True
+        )
+
+    def verify_payment(self, order_reference, razorpay_order_id,
+                       razorpay_payment_id, razorpay_signature):
+        return self.request(
+            "/billing/verify",
+            {
+                "order_reference": order_reference,
+                "razorpay_order_id": razorpay_order_id,
+                "razorpay_payment_id": razorpay_payment_id,
+                "razorpay_signature": razorpay_signature,
+            },
+            authenticated=True
+        )
+
+    def entitlements(self):
+        return self.request("/billing/entitlements", authenticated=True)
+
     def logout(self):
         if not self.token:
             return {"status": "logged_out"}
