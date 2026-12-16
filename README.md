@@ -57,3 +57,8 @@ Razorpay credentials remain backend runtime secrets (`RAZORPAY_KEY_ID`, `RAZORPA
 ## Stage 9: in-app Razorpay payment controls
 
 The authenticated Admin Dashboard now includes a payment settings screen. It can refresh gateway readiness, enable test checkout, explicitly attest merchant and settlement-bank verification before enabling live checkout, and disable customer checkout. The UI displays only configuration-presence flags and plan readiness; it never displays provider secrets or bank details. The server remains authoritative and rejects activation when required configuration is missing. This is a control surface, not a substitute for Razorpay merchant onboarding or live payment testing.
+
+
+## Stage 10: in-app customer administration
+
+The authenticated Admin Dashboard includes customer search by email/display name, status filters, account detail review, suspend/reactivate actions, and customer-session revocation. High-impact account actions require a second confirmation inside the app. The client uses the existing super-admin-protected API; no customer passwords, OTPs, or session tokens are displayed. Suspension revokes active sessions server-side. This is an initial operational customer console, not a complete support/ticketing or privacy-request system.
