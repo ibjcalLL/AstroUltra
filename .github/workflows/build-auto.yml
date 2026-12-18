@@ -101,8 +101,6 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "git+https://github.com/AndreMiras/buildozer.git@4edaffb1f7c9921fb36e611974606d2e11397449" Cython==0.29.36 virtualenv
 
-      # Patch Buildozer before any Android SDK operation. Otherwise its first
-      # update command selects unavailable preview Build Tools (38.0.0rc1).
       - name: Exclude preview Android SDK Build Tools
         run: |
           python - <<'PY'
@@ -122,16 +120,26 @@ jobs:
           print(f"Patched stable Build Tools selection in {source}")
           PY
 
-      # Prepare python-for-android, then disable optional OpenMP in libthorvg.
-      # The pinned NDK does not expose the libomp path assumed by this upstream recipe.
-      - name: Prepare python-for-android without optional OpenMP runtime
+      # The previous workflow invoked 'buildozer android update' before patching
+      # p4a. That command started building libthorvg immediately, so the patch
+      # was never reached. Pre-populate the exact pinned checkout and patch it
+      # before Buildozer can invoke any recipe.
+      - name: Prepare pinned python-for-android and disable optional OpenMP
         run: |
-          buildozer android update
+          set -euo pipefail
+          P4A_DIR=".buildozer/android/platform/python-for-android"
+          P4A_COMMIT="32994bea648eddf6808477ac91cd74632287a7fe"
+          mkdir -p "$(dirname "$P4A_DIR")"
+          git init "$P4A_DIR"
+          git -C "$P4A_DIR" remote add origin https://github.com/kivy/python-for-android.git
+          git -C "$P4A_DIR" fetch --depth 1 origin "$P4A_COMMIT"
+          git -C "$P4A_DIR" checkout --detach FETCH_HEAD
+          test "$(git -C "$P4A_DIR" rev-parse HEAD)" = "$P4A_COMMIT"
           python - <<'PY'
           from pathlib import Path
           recipe = Path(".buildozer/android/platform/python-for-android/pythonforandroid/recipes/libthorvg/__init__.py")
           if not recipe.is_file():
-              raise SystemExit(f"Expected python-for-android recipe not found: {recipe}")
+              raise SystemExit(f"Expected pinned python-for-android recipe not found: {recipe}")
           source = recipe.read_text()
           replacements = [
               ('        "-Dextra=opengl_es,lottie_exp,openmp",',
@@ -156,9 +164,12 @@ jobs:
               if old not in source:
                   raise SystemExit("Pinned libthorvg recipe no longer matches expected patch; refusing to continue")
               source = source.replace(old, new, 1)
+          if "clang_lib_dir = glob(pattern)[0]" in source:
+              raise SystemExit("Refusing to continue: optional OpenMP lookup remains in libthorvg recipe")
           recipe.write_text(source)
-          print("Patched libthorvg to build without optional OpenMP/libomp")
+          print("PASS: pinned libthorvg recipe no longer requests optional OpenMP/libomp")
           PY
+          buildozer android update
 
       - name: Build universal debug APK
         shell: bash
