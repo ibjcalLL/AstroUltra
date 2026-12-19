@@ -169,7 +169,8 @@ jobs:
           recipe.write_text(source)
           print("PASS: pinned libthorvg recipe no longer requests optional OpenMP/libomp")
           PY
-          buildozer android update
+          # Keep the patched pinned checkout in place; 'android update' re-fetches
+          # python-for-android and overwrites the recipe patch before the build.
 
       - name: Build universal debug APK
         shell: bash
