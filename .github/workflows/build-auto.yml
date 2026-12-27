@@ -132,9 +132,12 @@ jobs:
           mkdir -p "$(dirname "$P4A_DIR")"
           git init "$P4A_DIR"
           git -C "$P4A_DIR" remote add origin https://github.com/kivy/python-for-android.git
+          git -C "$P4A_DIR" fetch --depth 1 origin develop
           git -C "$P4A_DIR" fetch --depth 1 origin "$P4A_COMMIT"
-          git -C "$P4A_DIR" checkout --detach FETCH_HEAD
+          git -C "$P4A_DIR" checkout -B develop "$P4A_COMMIT"
+          git -C "$P4A_DIR" branch --set-upstream-to=origin/develop develop
           test "$(git -C "$P4A_DIR" rev-parse HEAD)" = "$P4A_COMMIT"
+          test "$(git -C "$P4A_DIR" branch --show-current)" = "develop"
           python - <<'PY'
           from pathlib import Path
           recipe = Path(".buildozer/android/platform/python-for-android/pythonforandroid/recipes/libthorvg/__init__.py")
