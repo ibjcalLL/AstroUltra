@@ -19,7 +19,9 @@ fullscreen = 0
 # API 36 target uses the current stable Android SDK while remaining
 # runtime-compatible with Android 17 (API 37).
 p4a.branch = develop
-p4a.commit = 32994bea648eddf6808477ac91cd74632287a7fe
+# The Android workflow pre-populates and verifies the exact pinned checkout.
+# HEAD prevents Buildozer from resetting that checkout and discarding its recipe patch.
+p4a.commit = HEAD
 android.api = 36
 android.minapi = 31
 android.ndk = 25b
